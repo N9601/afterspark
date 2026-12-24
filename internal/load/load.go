@@ -3,36 +3,117 @@ package load
 
 import (
 	"context"
-	"errors"
+	"io"
+	"net/http"
+	"sync"
 	"time"
 )
-
-// ErrNotWritten is returned until Run is written.
-var ErrNotWritten = errors.New("load.Run is not written yet")
 
 // Config describes the traffic.
 type Config struct {
 	URL     string
-	Rate    int           // requests a second
+	Rate    float64       // requests a second
 	Timeout time.Duration // how long to wait for each reply
 }
 
 // Result is how one request went.
 type Result struct {
 	Due  time.Time     // when it was meant to be sent
+	Late time.Duration // how long after Due it was really sent
 	Took time.Duration // from Due until the reply, or until it failed
 	OK   bool          // true for a 2xx reply in time
 }
 
-// Run sends cfg.Rate requests a second to cfg.URL until ctx is cancelled. It
-// then waits for the requests still in flight and returns nil.
-//
-// Requests go out on schedule even if earlier ones have not finished, because
-// real users do not wait for each other. This is called open-loop traffic.
-//
-// Run calls report once for each request sent. It never calls it twice at the
-// same time.
-func Run(ctx context.Context, cfg Config, report func(Result)) error {
-	// TODO: write this. The tests in load_test.go check it.
-	return ErrNotWritten
+// Traffic sends requests on a fixed schedule, even if earlier ones have not
+// finished, because real users do not wait for each other. This is called
+// open-loop traffic. If it waited, a slow app would slow the traffic down, and
+// that alone can be enough to let the app recover.
+type Traffic struct {
+	cfg    Config
+	client *http.Client
+
+	mu      sync.Mutex
+	rate    float64
+	changed chan struct{} // closed when rate changes
+}
+
+// New prepares traffic. Nothing is sent until Run.
+func New(cfg Config) *Traffic {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = 0 // no limit
+	transport.MaxIdleConnsPerHost = 1000
+	return &Traffic{
+		cfg:     cfg,
+		client:  &http.Client{Transport: transport, Timeout: cfg.Timeout},
+		rate:    cfg.Rate,
+		changed: make(chan struct{}),
+	}
+}
+
+// SetRate changes the rate from the next request on, without a pause.
+func (t *Traffic) SetRate(rate float64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.rate = rate
+	close(t.changed)
+	t.changed = make(chan struct{})
+}
+
+func (t *Traffic) gap() (time.Duration, <-chan struct{}) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return time.Duration(float64(time.Second) / t.rate), t.changed
+}
+
+// Run sends requests until ctx is cancelled, then waits for those still in
+// flight. It calls report once for each request, never twice at the same time.
+func (t *Traffic) Run(ctx context.Context, report func(Result)) {
+	defer t.client.CloseIdleConnections()
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	var reporting sync.Mutex
+
+	for due := time.Now(); ctx.Err() == nil; due = t.waitForNext(ctx, due) {
+		wg.Go(func() {
+			r := t.send(due)
+			reporting.Lock()
+			defer reporting.Unlock()
+			report(r)
+		})
+	}
+}
+
+// waitForNext waits until the request after the one due at last should go, and
+// returns that time. If the rate changes meanwhile, the new rate applies at once.
+func (t *Traffic) waitForNext(ctx context.Context, last time.Time) time.Time {
+	for {
+		gap, changed := t.gap()
+		due := last.Add(gap)
+		timer := time.NewTimer(time.Until(due))
+		select {
+		case <-timer.C:
+			return due
+		case <-ctx.Done():
+			timer.Stop()
+			return due
+		case <-changed:
+			timer.Stop()
+			// Do not send a burst to catch up on the new schedule.
+			if gap, _ := t.gap(); last.Add(gap).Before(time.Now()) {
+				last = time.Now().Add(-gap)
+			}
+		}
+	}
+}
+
+func (t *Traffic) send(due time.Time) Result {
+	r := Result{Due: due, Late: time.Since(due)}
+	resp, err := t.client.Get(t.cfg.URL)
+	if err == nil {
+		_, err = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		r.OK = err == nil && resp.StatusCode/100 == 2
+	}
+	r.Took = time.Since(due)
+	return r
 }

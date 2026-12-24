@@ -2,7 +2,6 @@ package load
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -12,7 +11,7 @@ import (
 
 // run sends traffic to handler for the given time and returns the results, plus
 // how many requests had reached the server when the time was up.
-func run(t *testing.T, handler http.HandlerFunc, rate int, timeout, length time.Duration) ([]Result, int) {
+func run(t *testing.T, handler http.HandlerFunc, rate float64, timeout, length time.Duration) ([]Result, int) {
 	t.Helper()
 	var arrived atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -30,15 +29,9 @@ func run(t *testing.T, handler http.HandlerFunc, rate int, timeout, length time.
 	})
 
 	var results []Result
-	err := Run(ctx, Config{URL: srv.URL, Rate: rate, Timeout: timeout}, func(r Result) {
+	New(Config{URL: srv.URL, Rate: rate, Timeout: timeout}).Run(ctx, func(r Result) {
 		results = append(results, r)
 	})
-	if errors.Is(err, ErrNotWritten) {
-		t.Skip(err)
-	}
-	if err != nil {
-		t.Fatalf("Run returned %v, want nil after ctx is cancelled", err)
-	}
 	return results, <-atEnd
 }
 
@@ -105,6 +98,26 @@ func TestLateReplyIsNotOK(t *testing.T) {
 	for _, r := range results {
 		if r.Took > 500*time.Millisecond {
 			t.Fatalf("waited %v for a reply, but the timeout is 200ms", r.Took)
+		}
+	}
+}
+
+func TestRateChangesWithoutAPause(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	traffic := New(Config{URL: srv.URL, Rate: 50, Timeout: time.Second})
+	start := time.Now()
+	time.AfterFunc(time.Second, func() { traffic.SetRate(10) })
+	time.AfterFunc(2*time.Second, func() { traffic.SetRate(100) })
+	var perSecond [4]int
+	traffic.Run(ctx, func(r Result) { perSecond[min(3, int(r.Due.Sub(start)/time.Second))]++ })
+	for i, want := range []int{50, 10, 100} {
+		if got := perSecond[i]; got < want*8/10 || got > want*12/10+1 {
+			t.Errorf("second %d: sent %d, want about %d", i+1, got, want)
 		}
 	}
 }
