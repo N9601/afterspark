@@ -15,6 +15,7 @@ const usage = `Afterspark tests whether a running app recovers after a brief fau
 usage: afterspark <command> [flags]
 
   test    shock the app once and say whether it recovers
+  find    find the load at which the app stops recovering
   proxy   only slow a dependency down, each time you press Enter
 
 Run "afterspark <command> --help" for the flags. Use it only on a test copy of
@@ -50,6 +51,7 @@ func run(ctx context.Context, args []string) (int, error) {
 	}
 	commands := map[string]func(context.Context, []string) (int, error){
 		"test":  runTest,
+		"find":  runFind,
 		"proxy": runProxy,
 	}
 	switch cmd, ok := commands[args[0]]; {
