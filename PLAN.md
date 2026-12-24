@@ -5,9 +5,9 @@ Afterspark tests the real running app, not a model of it.
 ## v0.1: one command, one honest answer
 
 - [ ] Steady (open-loop) traffic: requests are sent on schedule, whether or not earlier ones have finished
-- [ ] A proxy that sits in front of a dependency, slows it down for a set time, then stops
+- [x] A proxy that sits in front of a dependency, slows it down for a set time, then stops
 - [ ] A verdict: recovered or stuck, with stuck confirmed by cutting the traffic
-- [ ] Two practice apps with known answers: one built to get stuck, one fixed
+- [x] Two practice apps with known answers: one built to get stuck, one fixed
 
 Written in Go, with no Docker needed.
 
