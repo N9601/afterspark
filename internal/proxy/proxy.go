@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -16,6 +17,8 @@ import (
 type Proxy struct {
 	ln     net.Listener
 	target string
+
+	replies atomic.Int64
 
 	mu      sync.Mutex
 	delay   time.Duration
@@ -39,6 +42,10 @@ func Start(addr, target string) (*Proxy, error) {
 
 // Addr is the address the proxy is listening on.
 func (p *Proxy) Addr() string { return p.ln.Addr().String() }
+
+// Used reports whether the dependency has sent anything back through the proxy.
+// If not, the app is probably still connected to the dependency directly.
+func (p *Proxy) Used() bool { return p.replies.Load() > 0 }
 
 // Shock delays every reply by delay for the length of time given, then stops.
 // Replies still being held when it stops are released at once, so the fault is
@@ -164,6 +171,7 @@ func (p *Proxy) copyReplies(app, dep net.Conn) {
 		for {
 			n, err := dep.Read(buf)
 			if n > 0 {
+				p.replies.Add(1)
 				held <- chunk{time.Now(), append([]byte(nil), buf[:n]...)}
 			}
 			if err != nil {

@@ -81,8 +81,14 @@ func TestDataArrivesUnchanged(t *testing.T) {
 func TestShockSlowsRepliesThenStops(t *testing.T) {
 	p, c := open(t)
 	r := bufio.NewReader(c)
+	if p.Used() {
+		t.Error("Used is true before anything was sent")
+	}
 	if d := roundTrip(t, c, r); d > 200*time.Millisecond {
 		t.Fatalf("took %v before the shock", d)
+	}
+	if !p.Used() {
+		t.Error("Used is false after a reply")
 	}
 	done := make(chan error, 1)
 	go func() { done <- p.Shock(context.Background(), 300*time.Millisecond, time.Second) }()
