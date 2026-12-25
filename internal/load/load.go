@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/N9601/afterspark/internal/ports"
 )
 
 // Config describes the traffic.
@@ -22,6 +24,8 @@ type Result struct {
 	Late time.Duration // how long after Due it was really sent
 	Took time.Duration // from Due until the reply, or until it failed
 	OK   bool          // true for a 2xx reply in time
+
+	NoPort bool // true if it was never sent, because this computer had no port free
 }
 
 // Traffic sends requests on a fixed schedule, even if earlier ones have not
@@ -114,6 +118,7 @@ func (t *Traffic) send(due time.Time) Result {
 		resp.Body.Close()
 		r.OK = err == nil && resp.StatusCode/100 == 2
 	}
+	r.NoPort = ports.RanOut(err)
 	r.Took = time.Since(due)
 	return r
 }

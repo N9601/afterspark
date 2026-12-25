@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/N9601/afterspark/internal/ports"
 )
 
 // Proxy forwards TCP connections to a target. It works with any protocol that
@@ -19,6 +21,7 @@ type Proxy struct {
 	target string
 
 	replies atomic.Int64
+	noPort  atomic.Bool
 
 	mu      sync.Mutex
 	delay   time.Duration
@@ -46,6 +49,10 @@ func (p *Proxy) Addr() string { return p.ln.Addr().String() }
 // Used reports whether the dependency has sent anything back through the proxy.
 // If not, the app is probably still connected to the dependency directly.
 func (p *Proxy) Used() bool { return p.replies.Load() > 0 }
+
+// RanOutOfPorts reports whether, since the last call, a connection to the
+// dependency failed because this computer had no port free.
+func (p *Proxy) RanOutOfPorts() bool { return p.noPort.Swap(false) }
 
 // Shock delays every reply by delay for the length of time given, then stops.
 // Replies still being held when it stops are released at once, so the fault is
@@ -134,6 +141,9 @@ func (p *Proxy) serve(app net.Conn) {
 	defer p.drop(app)
 	dep, err := net.DialTimeout("tcp", p.target, 5*time.Second)
 	if err != nil {
+		if ports.RanOut(err) {
+			p.noPort.Store(true)
+		}
 		return // closing the app's side is how a dead dependency looks
 	}
 	if !p.track(dep) {

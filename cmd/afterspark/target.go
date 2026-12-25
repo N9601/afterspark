@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/N9601/afterspark/internal/ports"
 	"github.com/N9601/afterspark/internal/proxy"
 	"github.com/N9601/afterspark/internal/trial"
 )
@@ -30,6 +31,7 @@ func (t *target) flags(fs *flag.FlagSet) {
 	fs.DurationVar(&t.trial.Before, "before", 5*time.Second, "steady traffic before the shock")
 	fs.DurationVar(&t.trial.Window, "window", 5*time.Second, "how long the app must be healthy to count as recovered")
 	fs.DurationVar(&t.trial.Wait, "wait", 30*time.Second, "how long the app gets to recover")
+	fs.DurationVar(&t.trial.Drain, "drain", 3*time.Minute, "how long a stuck app gets to clear its backlog once the traffic is cut")
 }
 
 // start checks the flags and starts the proxy. The caller must close it.
@@ -55,6 +57,7 @@ func (t *target) start() (*proxy.Proxy, error) {
 func (t *target) try(ctx context.Context, p *proxy.Proxy, load float64, say func(string)) (trial.Report, error) {
 	cfg := t.trial
 	cfg.Load = load
+	p.RanOutOfPorts() // forget anything from an earlier trial
 	r, err := trial.Run(ctx, cfg, func(ctx context.Context) error {
 		if !p.Used() {
 			return fmt.Errorf("the app is working but not using %s, so slowing it down would change nothing: point the app at that address and try again", p.Addr())
@@ -63,6 +66,9 @@ func (t *target) try(ctx context.Context, p *proxy.Proxy, load float64, say func
 	}, say)
 	if errors.Is(err, trial.ErrNotReady) && !p.Used() {
 		err = fmt.Errorf("%w (nothing has come through %s yet)", err, p.Addr())
+	}
+	if err == nil && p.RanOutOfPorts() {
+		r.Outcome, r.Reason = trial.Inconclusive, ports.Advice
 	}
 	return r, err
 }

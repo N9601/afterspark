@@ -35,6 +35,12 @@ func (r *record) lateShare(from time.Time) float64 {
 	return share
 }
 
+// ranOutOfPorts reports whether any request since from could not be sent.
+func (r *record) ranOutOfPorts(from time.Time) bool {
+	share, _ := r.count(from, time.Now(), func(res load.Result) bool { return res.NoPort })
+	return share > 0
+}
+
 func (r *record) count(from, to time.Time, match func(load.Result) bool) (float64, int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

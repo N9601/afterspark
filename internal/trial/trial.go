@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/N9601/afterspark/internal/load"
+	"github.com/N9601/afterspark/internal/ports"
 )
 
 // Outcome is the answer a trial gives.
@@ -25,15 +26,12 @@ const (
 	Unaffected Outcome = "unaffected"
 	// Overloaded: the app cannot handle this traffic even without a shock.
 	Overloaded Outcome = "overloaded"
-	// Inconclusive: this computer could not send the traffic on schedule.
+	// Inconclusive: this computer could not run the test properly.
 	Inconclusive Outcome = "inconclusive"
 )
 
 // Healthy is the share of requests that must work for the app to count as up.
 const Healthy = 0.95
-
-// cutWaits is how many times Config.Wait the app gets once the traffic is cut.
-const cutWaits = 4
 
 // ErrNotReady means the app did not work even with light traffic and no shock.
 var ErrNotReady = errors.New("the app is not answering, even with light traffic and no shock")
@@ -47,6 +45,7 @@ type Config struct {
 	Shock   time.Duration // how long the shock lasts
 	Window  time.Duration // how long the app must be healthy to count as up
 	Wait    time.Duration // how long it gets to come back
+	Drain   time.Duration // how long it gets once the traffic is cut
 }
 
 // Validate reports settings that cannot give a sound answer.
@@ -56,7 +55,7 @@ func (c Config) Validate() error {
 		return errors.New("the app's URL is needed")
 	case c.Load <= 0:
 		return errors.New("the load must be more than 0")
-	case c.Timeout <= 0 || c.Before <= 0 || c.Shock <= 0 || c.Window <= 0 || c.Wait <= 0:
+	case c.Timeout <= 0 || c.Before <= 0 || c.Shock <= 0 || c.Window <= 0 || c.Wait <= 0 || c.Drain <= 0:
 		return errors.New("every length of time must be more than 0")
 	case c.Load*c.Window.Seconds() < 20:
 		return fmt.Errorf("at %g requests a second, a window of %v is too short to judge the app: use %v or more",
@@ -125,6 +124,9 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 		if share := seen.lateShare(t.phases[0].start); share > 0.02 {
 			o, reason = Inconclusive, fmt.Sprintf("%.0f%% of requests were sent late, so this computer is too busy to test at this load", share*100)
 		}
+		if seen.ranOutOfPorts(t.phases[0].start) {
+			o, reason = Inconclusive, ports.Advice
+		}
 		return Report{Load: cfg.Load, Outcome: o, Reason: reason, Phases: t.finished()}, nil
 	}
 
@@ -173,8 +175,8 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 	t.phase("cut", light)
 	// Work piled up while the app was down, and it has to clear that first. So it
 	// gets longer here, or a stuck app with a long backlog would look broken.
-	if _, ok := t.waitHealthy(cutWaits * cfg.Wait); !ok {
-		return report(Broken, fmt.Sprintf("still down %v after the traffic was cut too, so it has crashed or needs even longer to clear its backlog", cutWaits*cfg.Wait))
+	if _, ok := t.waitHealthy(cfg.Drain); !ok {
+		return report(Broken, fmt.Sprintf("still down %v after the traffic was cut too, so it has crashed or needs even longer to clear its backlog", cfg.Drain))
 	}
 
 	say("it came back, restoring the traffic")

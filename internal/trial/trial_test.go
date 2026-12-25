@@ -16,7 +16,7 @@ import (
 func settings(url string, load float64) Config {
 	return Config{
 		URL: url, Load: load, Timeout: time.Second,
-		Before: time.Second, Shock: 3 * time.Second, Window: time.Second, Wait: 4 * time.Second,
+		Before: time.Second, Shock: 3 * time.Second, Window: time.Second, Wait: 4 * time.Second, Drain: 20 * time.Second,
 	}
 }
 
@@ -85,7 +85,9 @@ func TestCrashIsBrokenNotStuck(t *testing.T) {
 	var up atomic.Bool
 	up.Store(true)
 	crash := func(context.Context) error { up.Store(false); return nil }
-	check(t, settings(fakeApp(t, &up), 40), crash, Broken)
+	cfg := settings(fakeApp(t, &up), 40)
+	cfg.Drain = 4 * time.Second
+	check(t, cfg, crash, Broken)
 }
 
 func TestHarmlessShock(t *testing.T) {
