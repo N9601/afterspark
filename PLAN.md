@@ -16,7 +16,7 @@ Done when both practice apps get the right verdict 10 times out of 10. They did,
 - [x] `afterspark find`: the load at which a short shock becomes a lasting outage
 - [x] Checked on the practice apps, where the answer can be calculated
 - [x] Checked on an app that was not written for this project: [Caddy](examples/caddy)
-- [ ] The same on an app with a real database behind it
+- [x] Checked with a real database behind the app: [MySQL](examples/mysql)
 
 Only the load is searched. How long the shock lasts is set by hand.
 

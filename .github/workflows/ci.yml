@@ -21,6 +21,8 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: go vet ./...
+      - run: go vet .
+        working-directory: examples/mysql
       - run: go test ./...
 
   # Use Afterspark on its own practice apps, the way another project would.

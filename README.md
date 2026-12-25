@@ -19,7 +19,7 @@ share of requests that worked, one bar a second
 STUCK at 60 requests a second: still down 10s after the shock ended, and only came back when the traffic was cut
 ```
 
-Status: early. It works on the bundled practice apps and on Caddy, a real web server ([results](examples/caddy)). [PLAN.md](PLAN.md) lists what comes next.
+Status: early. It works on the bundled practice apps, on Caddy, a real web server ([results](examples/caddy)), and on a small app with a real MySQL database ([results](examples/mysql)). The Docker image, Kubernetes example and GitHub Action are written but have not been run on GitHub yet. [PLAN.md](PLAN.md) lists what comes next.
 
 > Use it only on a test copy of an app you own. It is meant to push that app into an outage.
 
