@@ -28,9 +28,12 @@ Only the load is searched. How long the shock lasts is set by hand.
 - [ ] A Docker image (written, not yet run)
 - [ ] Kubernetes: shock an app in a test cluster ([written](examples/kubernetes), not yet run)
 
-## v0.4: benchmark
+## v0.4: benchmark (started)
 
 Published results for popular open source apps, with the steps to repeat them.
+
+- [x] [Gogs](examples/gogs)
+- [ ] More apps, with more trials each
 
 ## Background
 

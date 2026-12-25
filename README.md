@@ -19,9 +19,19 @@ share of requests that worked, one bar a second
 STUCK at 60 requests a second: still down 10s after the shock ended, and only came back when the traffic was cut
 ```
 
-Status: early. It works on the bundled practice apps, on Caddy, a real web server ([results](examples/caddy)), and on a small app with a real MySQL database ([results](examples/mysql)). The Docker image, Kubernetes example and GitHub Action are written but have not been run on GitHub yet. [PLAN.md](PLAN.md) lists what comes next.
+Status: early. It works on the bundled practice apps and on real software (see [Results](#results)). The Docker image, Kubernetes example and GitHub Action are written but have not been run on GitHub yet. [PLAN.md](PLAN.md) lists what comes next.
 
 > Use it only on a test copy of an app you own. It is meant to push that app into an outage.
+
+## Results
+
+Each one slows a dependency down for 5 seconds, then lets it go.
+
+| App | What happened |
+|-----|---------------|
+| [Caddy](examples/caddy), a web server | With 3 retries it gets stuck above about 52 requests a second, though the service behind it can take 200. With none it always recovers. |
+| [A small app on MySQL](examples/mysql) | With 4 tries per query it gets stuck at about a quarter of what MySQL can handle. With 1 it always recovers. |
+| [Gogs](examples/gogs), a Git service | Does not lock up, but near its limit 5 seconds of trouble can become minutes of outage. |
 
 ## Try it
 
@@ -88,7 +98,7 @@ For other tools, `--json` prints the full result and `--metrics file.prom` write
 
 - It shocks one dependency, in one way: slow replies. An app that recovers from this can still get stuck after another kind of fault.
 - All traffic goes to one URL with GET.
-- "Stuck" means still down after `--wait` (30 seconds unless you change it). A very slow recovery looks the same.
+- "Stuck" means still down after `--wait` (30 seconds unless you change it). A very slow recovery can look the same; Afterspark says so if the app was still improving.
 - Near the tipping point the same load can go either way. `find` repeats each side 3 times, which still leaves room for chance; raise `--repeat` for a firmer answer.
 - Closing many connections can use up a computer's network ports, mostly on Windows. Afterspark notices when its own connections fail this way and gives no verdict. Run several tests one after another, or on Linux.
 
