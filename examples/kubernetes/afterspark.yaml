@@ -1,0 +1,34 @@
+# One shock, run as a Job. The Job completes if the app recovers and fails if it
+# does not, so a release pipeline can wait on it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: afterspark
+spec:
+  selector: {app: afterspark}
+  ports:
+    - port: 7001
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: afterspark
+spec:
+  backoffLimit: 0 # "stuck" is an answer, not a reason to try again
+  template:
+    metadata:
+      labels: {app: afterspark}
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: afterspark
+          image: afterspark:dev
+          imagePullPolicy: IfNotPresent
+          args:
+            - test
+            - --url=http://shop:8080
+            - --dependency=shop:7000
+            - --listen=:7001
+            - --load=60
+          ports:
+            - containerPort: 7001

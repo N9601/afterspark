@@ -56,3 +56,22 @@ jobs:
         env:
           OUTCOME: ${{ steps.stuck.outcome }}
         run: test "$OUTCOME" = failure && grep -q STUCK "$RUNNER_TEMP/afterspark.txt"
+
+  kubernetes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t afterspark:dev .
+      - run: docker build -t afterspark-practice:dev --target practice .
+      - run: kind create cluster --wait 2m
+      - run: kind load docker-image afterspark:dev afterspark-practice:dev
+      - run: kubectl apply -f examples/kubernetes/
+      - name: The Job must fail, because the app gets stuck
+        run: kubectl wait --for=condition=failed --timeout=5m job/afterspark
+      - name: The log must say why
+        run: kubectl logs job/afterspark | tee log.txt && grep -q STUCK log.txt
+      - if: failure()
+        run: |
+          kubectl get pods,jobs,services -o wide
+          kubectl describe pods
+          kubectl logs deployment/shop --tail 50

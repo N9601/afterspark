@@ -1,0 +1,31 @@
+# The practice app that gets stuck. It reaches its database through Afterspark:
+# --db-via names the afterspark Service, not the database itself.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+spec:
+  selector:
+    matchLabels: {app: shop}
+  template:
+    metadata:
+      labels: {app: shop}
+    spec:
+      containers:
+        - name: shop
+          image: afterspark-practice:dev
+          imagePullPolicy: IfNotPresent
+          args: [--listen=:8080, --db=:7000, --db-via=afterspark:7001]
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: db, containerPort: 7000}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+spec:
+  selector: {app: shop}
+  ports:
+    - {name: http, port: 8080}
+    - {name: db, port: 7000}
