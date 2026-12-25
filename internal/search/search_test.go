@@ -74,6 +74,29 @@ func TestAlwaysRecovers(t *testing.T) {
 	}
 }
 
+func TestTipsOnlySomeOfTheTimeAtTheTop(t *testing.T) {
+	stuckAtTop := false
+	for range 100 {
+		a := find(t, cfg, app(190, 1000, 1000))
+		for _, tally := range a.Tried {
+			stuckAtTop = stuckAtTop || tally.Stuck > 0
+			if tally.Stuck > 0 && !a.Tips {
+				t.Fatalf("got stuck at %d, but the answer says it never tips: %+v", tally.Load, a)
+			}
+		}
+	}
+	if !stuckAtTop {
+		t.Error("the case being tested never came up")
+	}
+}
+
+func TestDoesNotPushFarPastTheTippingPoint(t *testing.T) {
+	a := find(t, Config{Min: 10, Max: 1000, Step: 5, Repeat: 3}, app(60, 60, 5000))
+	if top := a.Tried[len(a.Tried)-1].Load; top > 120 {
+		t.Errorf("tried %d a second on an app that tips at 60", top)
+	}
+}
+
 func TestNeverRecovers(t *testing.T) {
 	if a := find(t, cfg, app(1, 1, 1000)); a.Safe != 0 || a.Unsafe != 10 || !a.Tips {
 		t.Errorf("got %+v", a)

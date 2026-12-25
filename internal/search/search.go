@@ -51,14 +51,15 @@ type Answer struct {
 	// Unsafe is the lowest load found above Safe where it never recovered, or 0
 	// if there was none. The tipping point is between the two.
 	Unsafe int `json:"unsafe"`
-	// Tips is true if the app got stuck at Unsafe. If it is false and Unsafe is
-	// set, Unsafe is just more traffic than the app can handle at all.
+	// Tips is true if the app got stuck at some load between Safe and Unsafe. If
+	// it is false and Unsafe is set, Unsafe is just more traffic than the app can
+	// handle at all.
 	Tips  bool    `json:"tips"`
 	Tried []Tally `json:"tried"`
 }
 
-// Find looks for the tipping point. It halves the range until it is narrow
-// enough, then repeats the trials on both sides. Near the tipping point the same
+// Find looks for the tipping point. It doubles the load until the app fails to
+// recover, halves the gap until it is narrow enough, then repeats the trials on both sides. Near the tipping point the same
 // load can go either way, so if the repeats disagree it moves that side outwards
 // until they agree.
 func Find(ctx context.Context, cfg Config, try Try) (Answer, error) {
@@ -82,53 +83,50 @@ type searcher struct {
 }
 
 func (s *searcher) find() (Answer, error) {
-	lo, hi := s.cfg.Min, s.cfg.Max
-	loOK, err := s.once(lo)
-	if err != nil {
-		return Answer{}, err
-	}
-	hiOK := false
-	if loOK {
-		if hiOK, err = s.once(hi); err != nil {
+	// Climb from the bottom, doubling the load, so the app is not pushed much
+	// further past its tipping point than it has to be. Above lo nothing is
+	// known to recover, and hi is the first load that did not.
+	lo, hi := 0, 0
+	for load := s.cfg.Min; hi == 0 && lo < s.cfg.Max; load = min(load*2, s.cfg.Max) {
+		ok, err := s.once(load)
+		if err != nil {
 			return Answer{}, err
 		}
+		if ok {
+			lo = load
+		} else {
+			hi = load
+		}
 	}
-	switch {
-	case !loOK:
-		hi = lo
-	case hiOK:
-		lo = hi
-	default:
-		for hi-lo > s.cfg.Step {
-			mid := (lo + hi) / 2
-			ok, err := s.once(mid)
-			if err != nil {
-				return Answer{}, err
-			}
-			if ok {
-				lo = mid
-			} else {
-				hi = mid
-			}
+	for lo > 0 && hi-lo > s.cfg.Step {
+		mid := (lo + hi) / 2
+		ok, err := s.once(mid)
+		if err != nil {
+			return Answer{}, err
+		}
+		if ok {
+			lo = mid
+		} else {
+			hi = mid
 		}
 	}
 
 	var a Answer
-	if loOK {
+	var err error
+	if lo > 0 {
 		if a.Safe, err = s.settle(lo, -s.cfg.Step, func(t *Tally) bool { return t.Recovered == t.trials() }); err != nil {
 			return a, err
 		}
 	}
-	if !hiOK {
+	if hi > 0 {
 		if a.Unsafe, err = s.settle(hi, s.cfg.Step, func(t *Tally) bool { return t.Recovered == 0 }); err != nil {
 			return a, err
 		}
-		if a.Unsafe != 0 {
-			a.Tips = s.tried[a.Unsafe].Stuck > 0
+	}
+	for load, t := range s.tried {
+		if t.Stuck > 0 && load > a.Safe && (a.Unsafe == 0 || load <= a.Unsafe) {
+			a.Tips = true
 		}
-	} else if a.Safe != hi {
-		// The top of the range recovered at first, but not every time.
-		a.Tips = s.tried[hi].Stuck > 0
 	}
 	return a, nil
 }
