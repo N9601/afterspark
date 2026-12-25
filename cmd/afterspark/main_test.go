@@ -43,6 +43,16 @@ func TestBars(t *testing.T) {
 	}
 }
 
+func TestMixed(t *testing.T) {
+	sharp := search.Answer{Safe: 52, Unsafe: 55, Tried: []search.Tally{
+		{Load: 52, Recovered: 3}, {Load: 55, Stuck: 3}, {Load: 60, Stuck: 1}}}
+	gradual := search.Answer{Safe: 25, Unsafe: 60, Tried: []search.Tally{
+		{Load: 25, Recovered: 3}, {Load: 30, Stuck: 1}, {Load: 45, Recovered: 1}, {Load: 60, Stuck: 3}}}
+	if mixed(sharp) || !mixed(gradual) {
+		t.Errorf("sharp: %v, gradual: %v", mixed(sharp), mixed(gradual))
+	}
+}
+
 func TestMetrics(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "afterspark.prom")
 	if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {

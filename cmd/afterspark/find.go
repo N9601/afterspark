@@ -83,6 +83,9 @@ func printAnswer(a search.Answer) {
 		fmt.Printf("TIPPING POINT above %d requests a second: higher loads recovered only some of the time.\n", a.Safe)
 	case a.Tips:
 		fmt.Printf("TIPPING POINT between %d and %d requests a second.\nBelow it the app recovers from the shock. Above it, the outage outlives its cause.\n", a.Safe, a.Unsafe)
+		if mixed(a) {
+			fmt.Println("In between, the same traffic can go either way.")
+		}
 	case a.Safe == 0:
 		fmt.Printf("OVERLOADED at every load tried, so there is nothing to test. Try a lower --min.\n")
 	case a.Unsafe == 0:
@@ -90,4 +93,20 @@ func printAnswer(a search.Answer) {
 	default:
 		fmt.Printf("NO TIPPING POINT: the app recovered at every load it can handle. From about %d requests a second it is overloaded without any shock.\n", a.Unsafe)
 	}
+}
+
+// mixed reports whether, between Safe and Unsafe, the app recovered at a load at
+// or above one where it got stuck. The change is then gradual, not sharp.
+func mixed(a search.Answer) bool {
+	stuck := false
+	for _, t := range a.Tried {
+		if t.Load <= a.Safe || t.Load >= a.Unsafe {
+			continue
+		}
+		stuck = stuck || t.Stuck > 0
+		if stuck && t.Recovered > 0 {
+			return true
+		}
+	}
+	return false
 }
