@@ -45,7 +45,8 @@ func runProxy(ctx context.Context, args []string) (int, error) {
 			return exitOK, nil
 		case _, ok := <-enter:
 			if !ok {
-				return exitOK, nil
+				enter = nil // no keyboard, such as in the background: just forward
+				continue
 			}
 		}
 		fmt.Printf("shock: replies are %v late for %v\n", *delay, *shock)

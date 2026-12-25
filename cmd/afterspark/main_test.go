@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/N9601/afterspark/internal/search"
 	"github.com/N9601/afterspark/internal/trial"
@@ -77,5 +78,39 @@ afterspark_unsafe_load 51
 `
 	if string(got) != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// With no keyboard, as in the background, the proxy must keep forwarding.
+func TestProxyStaysUpWithoutAKeyboard(t *testing.T) {
+	none, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer none.Close()
+	old := os.Stdin
+	os.Stdin = none
+	defer func() { os.Stdin = old }()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := runProxy(ctx, []string{"--listen", "127.0.0.1:0", "--to", "127.0.0.1:1"})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("it quit by itself: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("it did not stop when asked")
 	}
 }
