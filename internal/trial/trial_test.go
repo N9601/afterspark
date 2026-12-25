@@ -42,6 +42,7 @@ func TestPracticeApps(t *testing.T) {
 	}{
 		{"stuck app above its tipping point", practice.NewStuckShop, 60, Stuck},
 		{"stuck app below its tipping point", practice.NewStuckShop, 40, Recovered},
+		{"stuck app with a long backlog", practice.NewStuckShop, 150, Stuck},
 		{"stuck app with too much traffic", practice.NewStuckShop, 300, Overloaded},
 		{"fixed app", practice.NewFixedShop, 60, Recovered},
 	} {

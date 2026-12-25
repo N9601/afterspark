@@ -19,7 +19,7 @@ const (
 	// Stuck: the app stayed down after the shock was over, and came back only
 	// when the traffic was cut. This is a metastable failure.
 	Stuck Outcome = "stuck"
-	// Broken: the app stayed down even when the traffic was cut.
+	// Broken: the app stayed down even long after the traffic was cut.
 	Broken Outcome = "broken"
 	// Unaffected: the shock did no harm, so there was nothing to recover from.
 	Unaffected Outcome = "unaffected"
@@ -31,6 +31,9 @@ const (
 
 // Healthy is the share of requests that must work for the app to count as up.
 const Healthy = 0.95
+
+// cutWaits is how many times Config.Wait the app gets once the traffic is cut.
+const cutWaits = 4
 
 // ErrNotReady means the app did not work even with light traffic and no shock.
 var ErrNotReady = errors.New("the app is not answering, even with light traffic and no shock")
@@ -168,8 +171,10 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 
 	say(fmt.Sprintf("still down after %v, cutting the traffic to %.3g a second", cfg.Wait, light))
 	t.phase("cut", light)
-	if _, ok := t.waitHealthy(cfg.Wait); !ok {
-		return report(Broken, fmt.Sprintf("still down %v after the traffic was cut too, so load is not what keeps it down", cfg.Wait))
+	// Work piled up while the app was down, and it has to clear that first. So it
+	// gets longer here, or a stuck app with a long backlog would look broken.
+	if _, ok := t.waitHealthy(cutWaits * cfg.Wait); !ok {
+		return report(Broken, fmt.Sprintf("still down %v after the traffic was cut too, so it has crashed or needs even longer to clear its backlog", cutWaits*cfg.Wait))
 	}
 
 	say("it came back, restoring the traffic")
