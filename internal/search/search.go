@@ -39,6 +39,7 @@ type Tally struct {
 	Recovered  int `json:"recovered"`
 	Stuck      int `json:"stuck"`
 	Overloaded int `json:"overloaded"`
+	Improving  int `json:"improving"` // how many of Stuck were still getting better
 }
 
 func (t Tally) trials() int { return t.Recovered + t.Stuck + t.Overloaded }
@@ -166,6 +167,9 @@ func (s *searcher) once(load int) (bool, error) {
 			t.Recovered++
 		case trial.Stuck:
 			t.Stuck++
+			if r.Improving {
+				t.Improving++
+			}
 		case trial.Overloaded:
 			t.Overloaded++
 		case trial.Broken:

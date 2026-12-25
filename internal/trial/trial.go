@@ -85,7 +85,10 @@ type Report struct {
 	Reason  string        `json:"reason"`
 	Took    time.Duration `json:"-"` // from the end of the shock until healthy, if Recovered
 	TookSec float64       `json:"recovery_seconds"`
-	Phases  []Phase       `json:"phases"`
+	// Improving is true if the outcome is Stuck but the app was still getting
+	// better when Config.Wait ran out, so it may only be slow.
+	Improving bool    `json:"improving"`
+	Phases    []Phase `json:"phases"`
 }
 
 // Run does one trial. shock must cause the fault, block for its whole length and
@@ -171,8 +174,8 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 		return r, err
 	}
 
-	hint := ""
-	if t.improving(over) {
+	hint, improving := "", t.improving(over)
+	if improving {
 		hint = "; it was still improving, so give it a longer wait to see whether it recovers slowly"
 	}
 
@@ -191,7 +194,9 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 	if worked, _ := seen.share(start, start.Add(cfg.Before)); worked < Healthy {
 		return report(Overloaded, fmt.Sprintf("only %.0f%% of requests worked at full traffic, even after a rest and with no shock", worked*100))
 	}
-	return report(Stuck, fmt.Sprintf("still down %v after the shock ended, and only came back when the traffic was cut%s", cfg.Wait, hint))
+	r, err := report(Stuck, fmt.Sprintf("still down %v after the shock ended, and only came back when the traffic was cut%s", cfg.Wait, hint))
+	r.Improving = improving && r.Outcome == Stuck
+	return r, err
 }
 
 type trial struct {

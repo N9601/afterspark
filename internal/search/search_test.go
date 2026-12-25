@@ -109,6 +109,15 @@ func TestOverloadIsNotATippingPoint(t *testing.T) {
 	}
 }
 
+func TestCountsAppsStillImproving(t *testing.T) {
+	a := find(t, Config{Min: 10, Max: 20, Step: 5, Repeat: 2}, func(context.Context, int) (trial.Report, error) {
+		return trial.Report{Outcome: trial.Stuck, Improving: true}, nil
+	})
+	if got := a.Tried[0]; got.Stuck != 2 || got.Improving != 2 {
+		t.Errorf("got %+v", got)
+	}
+}
+
 func TestStopsIfTheAppBreaks(t *testing.T) {
 	_, err := Find(context.Background(), cfg, func(context.Context, int) (trial.Report, error) {
 		return trial.Report{Outcome: trial.Broken}, nil

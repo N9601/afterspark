@@ -99,7 +99,7 @@ func TestSlowRecoveryIsPointedOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Outcome != Stuck || !strings.Contains(r.Reason, "still improving") {
+	if r.Outcome != Stuck || !r.Improving || !strings.Contains(r.Reason, "still improving") {
 		t.Errorf("got %s: %s", r.Outcome, r.Reason)
 	}
 }

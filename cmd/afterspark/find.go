@@ -63,6 +63,7 @@ func runFind(ctx context.Context, args []string) (int, error) {
 		out.Encode(answer)
 	} else {
 		printAnswer(answer)
+		printSlow(answer)
 	}
 	if answer.Safe < *need {
 		return exitFailed, nil
@@ -109,4 +110,16 @@ func mixed(a search.Answer) bool {
 		}
 	}
 	return false
+}
+
+// printSlow warns if the stuck trials may only have been slow recoveries.
+func printSlow(a search.Answer) {
+	stuck, improving := 0, 0
+	for _, t := range a.Tried {
+		stuck += t.Stuck
+		improving += t.Improving
+	}
+	if improving > 0 {
+		fmt.Printf("But in %d of the %d stuck trials the app was still improving when its time ran out.\nIt may only be slow to recover: try again with a longer --wait.\n", improving, stuck)
+	}
 }
