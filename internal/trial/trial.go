@@ -171,6 +171,11 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 		return r, err
 	}
 
+	hint := ""
+	if t.improving(over) {
+		hint = "; it was still improving, so give it a longer wait to see whether it recovers slowly"
+	}
+
 	say(fmt.Sprintf("still down after %v, cutting the traffic to %.3g a second", cfg.Wait, light))
 	t.phase("cut", light)
 	// Work piled up while the app was down, and it has to clear that first. So it
@@ -186,7 +191,7 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 	if worked, _ := seen.share(start, start.Add(cfg.Before)); worked < Healthy {
 		return report(Overloaded, fmt.Sprintf("only %.0f%% of requests worked at full traffic, even after a rest and with no shock", worked*100))
 	}
-	return report(Stuck, fmt.Sprintf("still down %v after the shock ended, and only came back when the traffic was cut", cfg.Wait))
+	return report(Stuck, fmt.Sprintf("still down %v after the shock ended, and only came back when the traffic was cut%s", cfg.Wait, hint))
 }
 
 type trial struct {
@@ -238,6 +243,16 @@ func (t *trial) waitHealthy(limit time.Duration) (time.Time, bool) {
 		t.sleep(100 * time.Millisecond)
 	}
 	return time.Time{}, false
+}
+
+// improving reports whether clearly more requests worked in the last quarter of
+// the time since the shock than in the first quarter.
+func (t *trial) improving(since time.Time) bool {
+	settled := time.Now().Add(-t.settle())
+	quarter := settled.Sub(since) / 4
+	first, _ := t.seen.share(since, since.Add(quarter))
+	last, _ := t.seen.share(settled.Add(-quarter), settled)
+	return last >= first+0.2
 }
 
 // finished turns the phases into per-second shares for the report.

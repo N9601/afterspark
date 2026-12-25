@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -78,6 +79,29 @@ func fakeApp(t *testing.T, up *atomic.Bool) string {
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+// This app comes back a little at a time, over about 12 seconds.
+func TestSlowRecoveryIsPointedOut(t *testing.T) {
+	t.Parallel()
+	var over atomic.Int64 // when the shock ended, in Unix ms, or 0
+	var n atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if at := over.Load(); at != 0 && n.Add(1)%10 >= (time.Now().UnixMilli()-at)/1200 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer srv.Close()
+	shock := func(context.Context) error { over.Store(time.Now().UnixMilli()); return nil }
+	cfg := settings(srv.URL, 40)
+	cfg.Wait = 6 * time.Second
+	r, err := Run(context.Background(), cfg, shock, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Outcome != Stuck || !strings.Contains(r.Reason, "still improving") {
+		t.Errorf("got %s: %s", r.Outcome, r.Reason)
+	}
 }
 
 func TestCrashIsBrokenNotStuck(t *testing.T) {
