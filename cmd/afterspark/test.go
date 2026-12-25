@@ -17,6 +17,7 @@ func runTest(ctx context.Context, args []string) (int, error) {
 	t.flags(fs)
 	load := fs.Float64("load", 0, "requests a second to send")
 	asJSON := fs.Bool("json", false, "print the full result as JSON")
+	metrics := fs.String("metrics", "", "also write the result to this file as Prometheus metrics")
 	if err := fs.Parse(args); err != nil {
 		return exitError, err
 	}
@@ -36,6 +37,11 @@ func runTest(ctx context.Context, args []string) (int, error) {
 	r, err := t.try(ctx, p, *load, say)
 	if err != nil {
 		return exitError, err
+	}
+	if *metrics != "" {
+		if err := writeMetrics(*metrics, trialMetrics(r)); err != nil {
+			return exitError, err
+		}
 	}
 	if *asJSON {
 		out := json.NewEncoder(os.Stdout)

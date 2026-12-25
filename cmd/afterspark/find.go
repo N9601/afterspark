@@ -22,6 +22,7 @@ func runFind(ctx context.Context, args []string) (int, error) {
 	fs.IntVar(&cfg.Repeat, "repeat", 3, "trials needed on each side of it")
 	need := fs.Int("need", 0, "fail unless the app recovers at this load or higher (0: any answer passes)")
 	asJSON := fs.Bool("json", false, "print the full result as JSON")
+	metrics := fs.String("metrics", "", "also write the result to this file as Prometheus metrics")
 	if err := fs.Parse(args); err != nil {
 		return exitError, err
 	}
@@ -50,6 +51,11 @@ func runFind(ctx context.Context, args []string) (int, error) {
 	})
 	if err != nil {
 		return exitError, err
+	}
+	if *metrics != "" {
+		if err := writeMetrics(*metrics, searchMetrics(answer)); err != nil {
+			return exitError, err
+		}
 	}
 	if *asJSON {
 		out := json.NewEncoder(os.Stdout)
