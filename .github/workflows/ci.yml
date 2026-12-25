@@ -1,0 +1,58 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test ./...
+
+  # Use Afterspark on its own practice apps, the way another project would.
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Start the practice apps
+        run: |
+          go build -o practice ./cmd/practice
+          ./practice --listen localhost:8080 --db localhost:7000 --db-via localhost:7001 > stuck.log 2>&1 &
+          ./practice --listen localhost:8090 --db localhost:7010 --db-via localhost:7011 --fixed > fixed.log 2>&1 &
+      - name: The fixed app must pass
+        uses: ./
+        with:
+          url: http://localhost:8090
+          dependency: localhost:7010
+          listen: localhost:7011
+          load: "60"
+      - name: The stuck app must fail
+        id: stuck
+        continue-on-error: true
+        uses: ./
+        with:
+          url: http://localhost:8080
+          dependency: localhost:7000
+          load: "60"
+      - name: Check that it did
+        env:
+          OUTCOME: ${{ steps.stuck.outcome }}
+        run: test "$OUTCOME" = failure && grep -q STUCK "$RUNNER_TEMP/afterspark.txt"

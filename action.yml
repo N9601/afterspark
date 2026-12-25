@@ -1,0 +1,52 @@
+name: Afterspark
+description: Fail the build if the app cannot recover from a brief fault by itself.
+inputs:
+  url:
+    description: Address of the running app to send traffic to
+    required: true
+  dependency:
+    description: host:port of the thing to slow down, such as the app's database
+    required: true
+  listen:
+    description: host:port the app is set up to use to reach that dependency
+    default: localhost:7001
+  load:
+    description: Requests a second to send. Use the busiest traffic you expect.
+    required: true
+  shock:
+    description: How long the shock lasts
+    default: 10s
+  args:
+    description: Any other flags for "afterspark test"
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+    - shell: bash
+      env:
+        URL: ${{ inputs.url }}
+        DEPENDENCY: ${{ inputs.dependency }}
+        LISTEN: ${{ inputs.listen }}
+        LOAD: ${{ inputs.load }}
+        SHOCK: ${{ inputs.shock }}
+        ARGS: ${{ inputs.args }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        go build -C "$ACTION_PATH" -o "$RUNNER_TEMP/afterspark" ./cmd/afterspark
+        code=0
+        # ARGS is left unquoted on purpose, so it can hold several flags.
+        # shellcheck disable=SC2086
+        "$RUNNER_TEMP/afterspark" test --url "$URL" --dependency "$DEPENDENCY" --listen "$LISTEN" \
+          --load "$LOAD" --shock "$SHOCK" $ARGS > "$RUNNER_TEMP/afterspark.txt" || code=$?
+        cat "$RUNNER_TEMP/afterspark.txt"
+        {
+          echo '### Afterspark'
+          echo '```'
+          cat "$RUNNER_TEMP/afterspark.txt"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
