@@ -39,7 +39,7 @@ CI runs the Action, the image and the Kubernetes example on every change.
 - [x] When requests fail before any shock, say why
 - [x] Checked on the practice app: when half the requests need no query, the tipping point doubles
 
-## Benchmark (started)
+## Results on real apps (done)
 
 Published results for popular open source apps, with the steps to repeat them.
 
@@ -47,7 +47,12 @@ Published results for popular open source apps, with the steps to repeat them.
 - [x] A tested fix for the current Gogs release, 0.14.4 (not sent)
 - [x] [Gitea](examples/gitea), compared with Gogs
 - [x] Both again with the database gone
-- [ ] More apps, with more trials each
+
+## Ideas for later
+
+- More apps, with more trials each
+- Requests that use an earlier reply, such as a login that hands out a new token
+- More kinds of shock
 
 ## Background
 

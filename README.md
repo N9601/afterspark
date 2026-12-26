@@ -29,7 +29,7 @@ The page above is a real run on the bundled practice app that gets stuck. In the
   down.
 ```
 
-Status: early, but it works on the bundled practice apps and on real software (see [Results](#results)). [PLAN.md](PLAN.md) lists what comes next.
+It has been checked on practice apps whose limits are known in advance, and used on real software (see [Results](#results)). [PLAN.md](PLAN.md) lists what was built and what could come next.
 
 > Use it only on a test copy of an app you own. It is meant to push that app into an outage.
 

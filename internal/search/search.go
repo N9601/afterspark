@@ -60,9 +60,9 @@ type Answer struct {
 }
 
 // Find looks for the tipping point. It doubles the load until the app fails to
-// recover, halves the gap until it is narrow enough, then repeats the trials on both sides. Near the tipping point the same
-// load can go either way, so if the repeats disagree it moves that side outwards
-// until they agree.
+// recover, halves the gap until it is narrow enough, then repeats the trials on
+// both sides. Near the tipping point the same load can go either way, so if the
+// repeats disagree it moves that side outwards until they agree.
 func Find(ctx context.Context, cfg Config, try Try) (Answer, error) {
 	if err := cfg.Validate(); err != nil {
 		return Answer{}, err
