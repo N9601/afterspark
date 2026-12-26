@@ -35,6 +35,7 @@ Only the load is searched. How long the shock lasts is set by hand.
 Published results for popular open source apps, with the steps to repeat them.
 
 - [x] [Gogs](examples/gogs), with the cause confirmed by a small patch
+- [x] A tested fix for the current Gogs release, 0.14.4 (not sent)
 - [x] [Gitea](examples/gitea), compared with Gogs
 - [x] Both again with the database gone
 - [ ] More apps, with more trials each

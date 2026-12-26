@@ -39,7 +39,7 @@ Each test slows a dependency down for 5 seconds, then lets it go.
 |-----|---------------|
 | [Caddy](examples/caddy), a web server | With 3 retries it gets stuck above about 52 requests a second, though the service behind it can take 200. With none it always recovers. |
 | [A small app on MySQL](examples/mysql) | With 4 tries per query it gets stuck at about a quarter of what MySQL can handle. With 1 it always recovers. |
-| [Gogs](examples/gogs), a Git service | Recovers, but slowly: near its limit, 5 seconds of trouble became more than a minute of outage. A small patch that cancels abandoned queries removes nearly all of the delay. If the database is gone instead of slow, it recovers at once. |
+| [Gogs](examples/gogs), a Git service | Recovers, but slowly: near its limit, 5 seconds of trouble became more than a minute of outage. A [small fix](examples/gogs#a-fix-for-gogs-014) that cancels abandoned queries removes the delay. If the database is gone instead of slow, it recovers at once. |
 | [Gitea](examples/gitea), which began as a copy of Gogs | Recovers almost at once. It cancels abandoned queries. But by default it can open more connections than MySQL accepts, and then pages fail with no shock at all. One setting avoids that. |
 
 ## Try it

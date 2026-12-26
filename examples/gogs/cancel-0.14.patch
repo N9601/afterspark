@@ -1,0 +1,247 @@
+diff --git a/internal/database/repo.go b/internal/database/repo.go
+index ee17365..3db281f 100644
+--- a/internal/database/repo.go
++++ b/internal/database/repo.go
+@@ -1892,13 +1892,13 @@ type SearchRepoOptions struct {
+ 
+ // SearchRepositoryByName takes keyword and part of repository name to search,
+ // it returns results in given range and number of total results.
+-func SearchRepositoryByName(opts *SearchRepoOptions) (repos []*Repository, count int64, err error) {
++func SearchRepositoryByName(ctx context.Context, opts *SearchRepoOptions) (repos []*Repository, count int64, err error) {
+ 	if opts.Page <= 0 {
+ 		opts.Page = 1
+ 	}
+ 
+ 	repos = make([]*Repository, 0, opts.PageSize)
+-	sess := x.Alias("repo")
++	sess := x.Context(ctx).Alias("repo")
+ 	// Attempt to find repositories that opts.UserID has access to,
+ 	// this does not include other people's private repositories even if opts.UserID is an admin.
+ 	if !opts.Private && opts.UserID > 0 {
+@@ -2317,8 +2317,10 @@ func (repos RepositoryList) loadAttributes(e Engine) error {
+ 	return nil
+ }
+ 
+-func (repos RepositoryList) LoadAttributes() error {
+-	return repos.loadAttributes(x)
++func (repos RepositoryList) LoadAttributes(ctx context.Context) error {
++	sess := x.NewSession().Context(ctx)
++	defer sess.Close()
++	return repos.loadAttributes(sess)
+ }
+ 
+ type MirrorRepositoryList []*Repository
+diff --git a/internal/database/repo_test.go b/internal/database/repo_test.go
+index 8d2904b..98dc161 100644
+--- a/internal/database/repo_test.go
++++ b/internal/database/repo_test.go
+@@ -1,12 +1,16 @@
+ package database
+ 
+ import (
++	"context"
+ 	"os"
+ 	"path/filepath"
+ 	"testing"
++	"time"
+ 
+ 	"github.com/stretchr/testify/assert"
+ 	"github.com/stretchr/testify/require"
++	"xorm.io/core"
++	"xorm.io/xorm"
+ 
+ 	"gogs.io/gogs/internal/conf"
+ 	"gogs.io/gogs/internal/markup"
+@@ -111,3 +115,82 @@ func TestGetRepoInitFile(t *testing.T) {
+ 	_, err = getRepoInitFile("readme", "Default")
+ 	assert.Error(t, err)
+ }
++
++func setTestEngine(t *testing.T) {
++	t.Helper()
++
++	engine, err := xorm.NewEngine("sqlite3", "file:"+filepath.ToSlash(filepath.Join(t.TempDir(), "gogs.db")))
++	require.NoError(t, err)
++	engine.SetMapper(core.GonicMapper{})
++	require.NoError(t, engine.Sync2(new(User), new(Repository), new(Access)))
++
++	before := x
++	x = engine
++	t.Cleanup(func() {
++		x = before
++		_ = engine.Close()
++	})
++}
++
++func TestRepositoryQueries_Context(t *testing.T) {
++	setTestEngine(t)
++
++	owner := &User{Name: "alice", LowerName: "alice", Email: "alice@example.com"}
++	_, err := x.Insert(owner)
++	require.NoError(t, err)
++	base := &Repository{OwnerID: owner.ID, Name: "base", LowerName: "base"}
++	_, err = x.Insert(base)
++	require.NoError(t, err)
++	fork := &Repository{OwnerID: owner.ID, Name: "fork", LowerName: "fork", IsFork: true, ForkID: base.ID}
++	_, err = x.Insert(fork)
++	require.NoError(t, err)
++
++	opts := func() *SearchRepoOptions {
++		return &SearchRepoOptions{OrderBy: "id ASC", PageSize: 10}
++	}
++
++	t.Run("results are complete", func(t *testing.T) {
++		repos, count, err := SearchRepositoryByName(t.Context(), opts())
++		require.NoError(t, err)
++		assert.Equal(t, int64(2), count)
++		require.Len(t, repos, 2)
++
++		require.NoError(t, RepositoryList(repos).LoadAttributes(t.Context()))
++		assert.Equal(t, "alice", repos[0].Owner.Name)
++		require.NotNil(t, repos[1].BaseRepo)
++		assert.Equal(t, "base", repos[1].BaseRepo.Name)
++	})
++
++	// Under heavy load, requests queue for a connection. The ones whose client is
++	// gone must leave the queue instead of running their queries later.
++	t.Run("stops waiting for a connection", func(t *testing.T) {
++		x.SetMaxOpenConns(1)
++		conn, err := x.DB().Conn(t.Context())
++		require.NoError(t, err)
++		defer func() { _ = conn.Close() }()
++
++		for name, query := range map[string]func(ctx context.Context) error{
++			"search": func(ctx context.Context) error {
++				_, _, err := SearchRepositoryByName(ctx, opts())
++				return err
++			},
++			"load attributes": func(ctx context.Context) error {
++				return RepositoryList{fork}.LoadAttributes(ctx)
++			},
++		} {
++			t.Run(name, func(t *testing.T) {
++				ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
++				defer cancel()
++
++				done := make(chan error, 1)
++				go func() { done <- query(ctx) }()
++				select {
++				case err := <-done:
++					assert.ErrorContains(t, err, context.DeadlineExceeded.Error())
++				case <-time.After(5 * time.Second):
++					t.Fatal("Still waiting for a connection after the context ended")
++				}
++			})
++		}
++	})
++}
+diff --git a/internal/route/admin/repos.go b/internal/route/admin/repos.go
+index 5e31cbb..95ce960 100644
+--- a/internal/route/admin/repos.go
++++ b/internal/route/admin/repos.go
+@@ -38,7 +38,7 @@ func Repos(c *context.Context) {
+ 		}
+ 		count = database.CountRepositories(true)
+ 	} else {
+-		repos, count, err = database.SearchRepositoryByName(&database.SearchRepoOptions{
++		repos, count, err = database.SearchRepositoryByName(c.Req.Context(), &database.SearchRepoOptions{
+ 			Keyword:  keyword,
+ 			OrderBy:  "id ASC",
+ 			Private:  true,
+@@ -54,7 +54,7 @@ func Repos(c *context.Context) {
+ 	c.Data["Total"] = count
+ 	c.Data["Page"] = paginater.New(int(count), conf.UI.Admin.RepoPagingNum, page, 5)
+ 
+-	if err = database.RepositoryList(repos).LoadAttributes(); err != nil {
++	if err = database.RepositoryList(repos).LoadAttributes(c.Req.Context()); err != nil {
+ 		c.Error(err, "load attributes")
+ 		return
+ 	}
+diff --git a/internal/route/api/v1/repo/repo.go b/internal/route/api/v1/repo/repo.go
+index 628d2d2..a934cff 100644
+--- a/internal/route/api/v1/repo/repo.go
++++ b/internal/route/api/v1/repo/repo.go
+@@ -43,7 +43,7 @@ func Search(c *context.APIContext) {
+ 		}
+ 	}
+ 
+-	repos, count, err := database.SearchRepositoryByName(opts)
++	repos, count, err := database.SearchRepositoryByName(c.Req.Context(), opts)
+ 	if err != nil {
+ 		c.JSON(http.StatusInternalServerError, map[string]any{
+ 			"ok":    false,
+@@ -52,7 +52,7 @@ func Search(c *context.APIContext) {
+ 		return
+ 	}
+ 
+-	if err = database.RepositoryList(repos).LoadAttributes(); err != nil {
++	if err = database.RepositoryList(repos).LoadAttributes(c.Req.Context()); err != nil {
+ 		c.JSON(http.StatusInternalServerError, map[string]any{
+ 			"ok":    false,
+ 			"error": err.Error(),
+@@ -97,7 +97,7 @@ func listUserRepositories(c *context.APIContext, username string) {
+ 		return
+ 	}
+ 
+-	if err = database.RepositoryList(ownRepos).LoadAttributes(); err != nil {
++	if err = database.RepositoryList(ownRepos).LoadAttributes(c.Req.Context()); err != nil {
+ 		c.Error(err, "load attributes")
+ 		return
+ 	}
+@@ -122,7 +122,7 @@ func listUserRepositories(c *context.APIContext, username string) {
+ 	for repo := range accessibleReposWithAccessMode {
+ 		accessibleRepos = append(accessibleRepos, repo)
+ 	}
+-	if err = database.RepositoryList(accessibleRepos).LoadAttributes(); err != nil {
++	if err = database.RepositoryList(accessibleRepos).LoadAttributes(c.Req.Context()); err != nil {
+ 		c.Error(err, "load attributes for accessible repositories")
+ 		return
+ 	}
+diff --git a/internal/route/home.go b/internal/route/home.go
+index 2d0c64a..70c36c7 100644
+--- a/internal/route/home.go
++++ b/internal/route/home.go
+@@ -50,7 +50,7 @@ func ExploreRepos(c *context.Context) {
+ 	}
+ 
+ 	keyword := c.Query("q")
+-	repos, count, err := database.SearchRepositoryByName(&database.SearchRepoOptions{
++	repos, count, err := database.SearchRepositoryByName(c.Req.Context(), &database.SearchRepoOptions{
+ 		Keyword:  keyword,
+ 		UserID:   c.UserID(),
+ 		OrderBy:  "updated_unix DESC",
+@@ -65,7 +65,7 @@ func ExploreRepos(c *context.Context) {
+ 	c.Data["Total"] = count
+ 	c.Data["Page"] = paginater.New(int(count), conf.UI.ExplorePagingNum, page, 5)
+ 
+-	if err = database.RepositoryList(repos).LoadAttributes(); err != nil {
++	if err = database.RepositoryList(repos).LoadAttributes(c.Req.Context()); err != nil {
+ 		c.Error(err, "load attributes")
+ 		return
+ 	}
+diff --git a/internal/route/user/home.go b/internal/route/user/home.go
+index bc3c321..2bf6227 100644
+--- a/internal/route/user/home.go
++++ b/internal/route/user/home.go
+@@ -125,7 +125,7 @@ func Dashboard(c *context.Context) {
+ 		if err != nil {
+ 			c.Error(err, "get accessible repositories by collaborator")
+ 			return
+-		} else if err = database.RepositoryList(collaborateRepos).LoadAttributes(); err != nil {
++		} else if err = database.RepositoryList(collaborateRepos).LoadAttributes(c.Req.Context()); err != nil {
+ 			c.Error(err, "load attributes")
+ 			return
+ 		}
+diff --git a/internal/route/user/setting.go b/internal/route/user/setting.go
+index 14bde8d..ac03923 100644
+--- a/internal/route/user/setting.go
++++ b/internal/route/user/setting.go
+@@ -531,7 +531,7 @@ func SettingsRepos(c *context.Context) {
+ 		c.Errorf(err, "get user and collaborative repositories")
+ 		return
+ 	}
+-	if err = database.RepositoryList(repos).LoadAttributes(); err != nil {
++	if err = database.RepositoryList(repos).LoadAttributes(c.Req.Context()); err != nil {
+ 		c.Errorf(err, "load attributes")
+ 		return
+ 	}

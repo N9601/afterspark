@@ -41,13 +41,32 @@ It does not retry, so nothing multiplies the traffic. The cause is work for visi
 
 While it was catching up, the original used all the processor time it was allowed, mostly for visitors who were gone.
 
-The patch is an experiment on one page, not a finished fix, and it has not been sent to the Gogs project. The original was faster here than in the table above. The computer had been restarted in between, so compare the two columns with each other only.
+This patch is an experiment on one page. The finished fix is [below](#a-fix-for-gogs-014). The original was faster here than in the table above. The computer had been restarted in between, so compare the two columns with each other only.
 
 [Gitea](../gitea), which began as a copy of Gogs, already cancels its queries.
 
 At 400, Afterspark's verdict was "stuck" in two of three trials: down for 90 seconds, then fine as soon as the traffic was cut. That is so close to the limit that a longer wait might have shown a very slow recovery instead.
 
 This is unlikely to be specific to Gogs: any app that keeps working for visitors who have left can behave this way.
+
+## A fix for Gogs 0.14
+
+Everything above is Gogs 0.13.3. On 26 December 2026 the current release, 0.14.4, had the same problem. The code that will become 0.15 does not: its rewritten database layer stops these queries when the visitor leaves. That was read in the code, not measured.
+
+[cancel-0.14.patch](cancel-0.14.patch) fixes the 0.14 line. It covers every page and API call that uses the two affected functions, and adds a test. MySQL was slow for 5 seconds, in two rounds:
+
+| | 0.14.4 | With the fix |
+|---|---|---|
+| Recovery at 200 | at once, at once | at once, at once |
+| Recovery at 300 | 3 s, 3 s | at once, at once |
+| Recovery at 400 | 24 s, 5 s | at once, at once |
+| Most abandoned requests still open | 653 to 1,593 | 1 to 7 |
+
+"At once" here means Afterspark saw no lasting trouble. Gogs' own tests pass with the fix, using SQLite.
+
+The fix has one cost: each cancelled request writes an error line to Gogs' log, about 700 to 1,700 per trial here.
+
+It has not been sent to the Gogs project.
 
 ## When MySQL is gone, not slow
 
