@@ -3,8 +3,12 @@ package load
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -25,6 +29,8 @@ type Result struct {
 	Late time.Duration // how long after Due it was really sent
 	Took time.Duration // from Due until the reply, or until it failed
 	OK   bool          // true for a 2xx reply in time
+
+	Why string // if not OK, what went wrong, with nothing secret in it
 
 	NoPort bool // true if it was never sent, because this computer had no port free
 }
@@ -128,7 +134,37 @@ func (t *Traffic) send(kind int, due time.Time) Result {
 		resp.Body.Close()
 		r.OK = err == nil && resp.StatusCode/100 == 2
 	}
+	switch {
+	case err != nil:
+		r.Why = why(err)
+	case !r.OK:
+		r.Why = fmt.Sprintf("status %d", resp.StatusCode)
+	}
 	r.NoPort = ports.RanOut(err)
 	r.Took = time.Since(due)
 	return r
+}
+
+// why puts an error into a few words. It never repeats the address, which can
+// hold a token.
+func why(err error) string {
+	var wrapped *url.Error
+	if errors.As(err, &wrapped) {
+		if wrapped.Timeout() {
+			return "no reply in time"
+		}
+		err = wrapped.Err
+	}
+	var timeout net.Error
+	var dns *net.DNSError
+	var op *net.OpError
+	switch {
+	case errors.As(err, &timeout) && timeout.Timeout():
+		return "no reply in time"
+	case errors.As(err, &dns):
+		return "its host name was not found"
+	case errors.As(err, &op) && op.Op == "dial":
+		return "could not connect"
+	}
+	return "the connection broke or the reply made no sense"
 }

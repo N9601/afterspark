@@ -121,3 +121,35 @@ func TestRateChangesWithoutAPause(t *testing.T) {
 		}
 	}
 }
+
+func TestSaysWhyWithoutSecrets(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/denied":
+			w.WriteHeader(http.StatusUnauthorized)
+		case "/slow":
+			time.Sleep(500 * time.Millisecond)
+		case "/broken":
+			panic(http.ErrAbortHandler)
+		}
+	}))
+	defer srv.Close()
+	for address, want := range map[string]string{
+		srv.URL + "/fine?key=s3cret":         "",
+		srv.URL + "/denied?key=s3cret":       "status 401",
+		srv.URL + "/slow?key=s3cret":         "no reply in time",
+		srv.URL + "/broken?key=s3cret":       "the connection broke or the reply made no sense",
+		"http://127.0.0.1:1/?key=s3cret":     "could not connect",
+		"http://nowhere.invalid/?key=s3cret": "its host name was not found",
+	} {
+		timeout := 5 * time.Second
+		if want == "no reply in time" {
+			timeout = 100 * time.Millisecond
+		}
+		r := New(Config{Mix: []Request{Get(address)}, Rate: 1, Timeout: timeout}).send(0, time.Now())
+		if r.Why != want || r.OK != (want == "") {
+			t.Errorf("%s: OK %v, why %q, want %q", address, r.OK, r.Why, want)
+		}
+	}
+}

@@ -36,6 +36,7 @@ CI runs the Action, the image and the Kubernetes example on every change.
 
 - [x] `--requests`: a mix of pages, POSTs, headers and bodies, with secrets read from the environment
 - [x] Each kind of request judged by itself, so a rare page that stays down is not missed
+- [x] When requests fail before any shock, say why
 - [x] Checked on the practice app: when half the requests need no query, the tipping point doubles
 
 ## Benchmark (started)

@@ -70,8 +70,6 @@ Set `--timeout` to the longest wait your users would accept: a slower reply coun
 
 ## Send real traffic
 
-This is new since v0.3.0, so until the next release run it with `go run github.com/N9601/afterspark/cmd/afterspark@main`.
-
 By default every request is a GET to `--url`. Real users log in, search and buy, and those cost an app very different amounts of work. List the requests in a JSON file and pass it with `--requests`:
 
 ```json
@@ -142,7 +140,7 @@ An error, such as a wrong address, exits with 2. `find` exits with 1 if you pass
 The repo is also a GitHub Action. It fails the job if the app gets stuck. Start your app first, set up to reach its dependency through `localhost:7001`:
 
 ```yaml
-- uses: N9601/afterspark@v0.3.0
+- uses: N9601/afterspark@v0.4.0
   with:
     url: http://localhost:8080
     dependency: localhost:5432

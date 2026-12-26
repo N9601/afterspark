@@ -127,7 +127,7 @@ func TestAppThatIsDownFromTheStart(t *testing.T) {
 	t.Parallel()
 	var up atomic.Bool
 	_, err := Run(context.Background(), settings(fakeApp(t, &up), 40), nil, nil)
-	if !errors.Is(err, ErrNotReady) {
+	if !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "status 503") {
 		t.Errorf("got %v, want ErrNotReady", err)
 	}
 }
@@ -198,7 +198,7 @@ func TestRarePageThatStaysDownIsNoticed(t *testing.T) {
 	check(t, cfg, func(context.Context) error { down.Store(true); return nil }, Broken)
 
 	_, err := Run(context.Background(), cfg, nil, nil)
-	if !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "buy") {
+	if !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "buy fails, mostly with: status 503") {
 		t.Errorf("got %v, want it to name the request that fails", err)
 	}
 }

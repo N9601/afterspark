@@ -49,6 +49,24 @@ func (r *record) kind(kind int, from, to time.Time) (float64, int) {
 	return float64(ok) / float64(n), n
 }
 
+// why returns the most common reason that requests of one kind failed, or of any
+// kind if kind is -1. It is "" if none failed.
+func (r *record) why(kind int, from, to time.Time) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	count := map[string]int{}
+	most := ""
+	for _, res := range r.results {
+		if res.OK || (kind >= 0 && res.Kind != kind) || res.Due.Before(from) || !res.Due.Before(to) {
+			continue
+		}
+		if count[res.Why]++; count[res.Why] > count[most] {
+			most = res.Why
+		}
+	}
+	return most
+}
+
 // lateShare returns what part of the requests since from went out late.
 func (r *record) lateShare(from time.Time) float64 {
 	share, _ := r.count(from, time.Now(), func(res load.Result) bool { return res.Late > tooLate })

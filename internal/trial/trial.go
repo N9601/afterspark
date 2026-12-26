@@ -175,8 +175,12 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 		if err := ctx.Err(); err != nil {
 			return Report{}, err
 		}
-		if kind := t.worst(t.phases[0].start, time.Now().Add(-t.settle())); kind != "" {
-			return Report{}, fmt.Errorf("%w (this one fails: %s)", ErrNotReady, kind)
+		from, to := t.phases[0].start, time.Now()
+		if i := t.worst(from, to); i >= 0 {
+			return Report{}, fmt.Errorf("%w: %s fails, mostly with: %s", ErrNotReady, cfg.Mix[i].Name, seen.why(i, from, to))
+		}
+		if why := seen.why(-1, from, to); why != "" {
+			return Report{}, fmt.Errorf("%w: requests fail, mostly with: %s", ErrNotReady, why)
 		}
 		return Report{}, ErrNotReady
 	}
@@ -186,7 +190,7 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 	start := time.Now()
 	t.sleep(cfg.Before + t.settle())
 	if !t.healthy(start, start.Add(cfg.Before)) {
-		return report(Overloaded, fmt.Sprintf("only %s worked before any shock", t.worked(start, start.Add(cfg.Before))))
+		return report(Overloaded, fmt.Sprintf("only %s worked before any shock; the rest failed, mostly with: %s", t.worked(start, start.Add(cfg.Before)), seen.why(-1, start, start.Add(cfg.Before))))
 	}
 
 	say(fmt.Sprintf("shock for %v", cfg.Shock))
@@ -270,30 +274,30 @@ func (t *trial) sleep(d time.Duration) {
 // worked, and no kind of request was down by itself.
 func (t *trial) healthy(from, to time.Time) bool {
 	worked, _ := t.seen.share(from, to)
-	return worked >= Healthy && t.worst(from, to) == ""
+	return worked >= Healthy && t.worst(from, to) < 0
 }
 
-// worst names the kind of request that is down by itself, or "" if none is. A
-// kind that was not sent in that time is not counted against the app.
-func (t *trial) worst(from, to time.Time) string {
-	name, lowest := "", kindHealthy
-	for i, r := range t.cfg.Mix {
+// worst returns the kind of request that is down by itself, as an index into
+// the mix, or -1 if none is. A kind that was not sent in that time is not
+// counted against the app.
+func (t *trial) worst(from, to time.Time) int {
+	found, lowest := -1, kindHealthy
+	for i := range t.cfg.Mix {
 		if worked, n := t.seen.kind(i, from, to); n > 0 && worked < lowest {
-			name, lowest = r.Name, worked
+			found, lowest = i, worked
 		}
 	}
-	return name
+	return found
 }
 
-// worked says how many requests worked, and names the kind that is down.
+// worked says how many requests worked and names the kind that is down.
 func (t *trial) worked(from, to time.Time) string {
 	worked, _ := t.seen.share(from, to)
 	text := fmt.Sprintf("%.0f%% of requests", worked*100)
-	for i, r := range t.cfg.Mix {
-		if r.Name == t.worst(from, to) {
-			worked, _ := t.seen.kind(i, from, to)
-			text += fmt.Sprintf(" (%.0f%% of %s)", worked*100, r.Name)
-		}
+	i := t.worst(from, to)
+	if i >= 0 && len(t.cfg.Mix) > 1 {
+		worked, _ := t.seen.kind(i, from, to)
+		text += fmt.Sprintf(" (%.0f%% of %s)", worked*100, t.cfg.Mix[i].Name)
 	}
 	return text
 }

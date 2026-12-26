@@ -63,7 +63,7 @@ func ForTrial(r trial.Report) Words {
 	case trial.Overloaded:
 		return Words{Unsure, "Overloaded", "Too much traffic to test",
 			"The app cannot handle " + at + " even without a shock, so this says nothing about recovery.",
-			"Try again with a lower --load."}
+			"Try again with a lower --load. In detail: " + r.Reason + "."}
 	default:
 		return Words{Unsure, "No verdict", "This computer could not run the test properly", r.Reason, ""}
 	}
