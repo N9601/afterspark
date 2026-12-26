@@ -78,3 +78,12 @@ func TestPagesAreSafeToShare(t *testing.T) {
 		t.Error("the search page should mark the tipping point once")
 	}
 }
+
+func TestShockWords(t *testing.T) {
+	if got := Shock(Slow, time.Second, 5*time.Second); got != "replies 1 second late for 5 seconds" {
+		t.Error(got)
+	}
+	if got := Shock(Down, time.Second, 5*time.Second); got != "gone for 5 seconds" {
+		t.Error(got)
+	}
+}

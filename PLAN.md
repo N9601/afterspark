@@ -24,6 +24,7 @@ Only the load is searched. How long the shock lasts is set by hand.
 
 - [x] Exit codes, JSON and Prometheus metrics
 - [x] A report page to open in a browser
+- [x] A second kind of shock: the dependency is gone, not slow
 - [x] A GitHub Action that can block a release
 - [ ] The Action and CI seen working on GitHub (so far its script has only been run locally)
 - [ ] A Docker image (written, not yet run)

@@ -61,11 +61,14 @@ func TestKnownAnswers(t *testing.T) {
 		name     string
 		newShop  func(string) *Shop
 		load     int
+		down     bool // the database is gone, not slow
 		recovers bool
 	}{
-		{"stuck app above the tipping point", NewStuckShop, 60, false},
-		{"stuck app below the tipping point", NewStuckShop, 40, true},
-		{"fixed app above the tipping point", NewFixedShop, 60, true},
+		{"stuck app above the tipping point", NewStuckShop, 60, false, false},
+		{"stuck app below the tipping point", NewStuckShop, 40, false, true},
+		{"fixed app above the tipping point", NewFixedShop, 60, false, true},
+		// Queries never reach a database that is gone, so no backlog builds up.
+		{"stuck app when the database is gone", NewStuckShop, 60, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -86,6 +89,12 @@ func TestKnownAnswers(t *testing.T) {
 			got := drive(shop, []phase{
 				{name: "before", rate: tc.load, length: time.Second},
 				{name: "shock", rate: tc.load, length: shock, start: func() {
+					if tc.down {
+						if err := p.Outage(context.Background(), shock); err != nil {
+							t.Error(err)
+						}
+						return
+					}
 					p.Shock(context.Background(), time.Second, shock)
 				}},
 				{name: "settle", rate: tc.load, length: 3 * time.Second},

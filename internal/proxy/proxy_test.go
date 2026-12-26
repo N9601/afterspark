@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"testing"
 	"time"
 )
@@ -156,5 +158,73 @@ func TestDeadDependencyClosesConnection(t *testing.T) {
 	c.SetDeadline(time.Now().Add(10 * time.Second))
 	if _, err := c.Read(make([]byte, 1)); err == nil {
 		t.Fatal("connection stayed open")
+	}
+}
+
+func TestOutageRefusesConnectionsThenEnds(t *testing.T) {
+	p, c := open(t)
+	roundTrip(t, c, bufio.NewReader(c))
+	done := make(chan error, 1)
+	go func() { done <- p.Outage(context.Background(), 4*time.Second) }()
+
+	c.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := c.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Errorf("an open connection should break at once, got %v", err)
+	}
+	if n, err := net.DialTimeout("tcp", p.Addr(), 3*time.Second); err == nil {
+		n.Close()
+		t.Error("a new connection was accepted during the outage")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	n, err := net.Dial("tcp", p.Addr())
+	if err != nil {
+		t.Fatalf("still refused after the outage: %v", err)
+	}
+	defer n.Close()
+	n.SetDeadline(time.Now().Add(10 * time.Second))
+	roundTrip(t, n, bufio.NewReader(n))
+}
+
+func TestOutageEndsEarlyWhenCancelled(t *testing.T) {
+	p, _ := open(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := p.Outage(ctx, time.Hour); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+	n, err := net.Dial("tcp", p.Addr())
+	if err != nil {
+		t.Fatalf("still refused: %v", err)
+	}
+	n.Close()
+}
+
+func TestOutageSaysSoIfItCannotComeBack(t *testing.T) {
+	p, _ := open(t)
+	done := make(chan error, 1)
+	go func() { done <- p.Outage(context.Background(), 300*time.Millisecond) }()
+	var thief net.Listener
+	for thief == nil {
+		thief, _ = net.Listen("tcp", p.Addr())
+		time.Sleep(time.Millisecond)
+	}
+	defer thief.Close()
+	if err := <-done; err == nil {
+		t.Fatal("no error, though another program has the address")
+	}
+}
+
+func TestCloseDuringOutage(t *testing.T) {
+	p, _ := open(t)
+	done := make(chan error, 1)
+	go func() { done <- p.Outage(context.Background(), 200*time.Millisecond) }()
+	time.Sleep(50 * time.Millisecond)
+	p.Close()
+	<-done
+	if n, err := net.DialTimeout("tcp", p.Addr(), 3*time.Second); err == nil {
+		n.Close()
+		t.Error("it is listening again after Close")
 	}
 }

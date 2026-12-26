@@ -10,19 +10,24 @@ import (
 	"time"
 
 	"github.com/N9601/afterspark/internal/proxy"
+	"github.com/N9601/afterspark/internal/report"
 )
 
 func runProxy(ctx context.Context, args []string) (int, error) {
 	fs := flag.NewFlagSet("proxy", flag.ContinueOnError)
 	listen := fs.String("listen", "localhost:7001", "address your app should connect to")
 	to := fs.String("to", "", "address of the real dependency")
-	shock := fs.Duration("shock", 10*time.Second, "how long each shock lasts")
-	delay := fs.Duration("delay", time.Second, "how late replies are during a shock")
+	fault := fs.String("fault", report.Slow, faultHelp)
+	length := fs.Duration("shock", 10*time.Second, "how long each shock lasts")
+	delay := fs.Duration("delay", time.Second, "how late replies are during a slow shock")
 	if err := fs.Parse(args); err != nil {
 		return exitError, err
 	}
 	if *to == "" {
-		return exitError, errors.New("--to is needed: the address of the dependency to slow down")
+		return exitError, errors.New("--to is needed: the address of the dependency to disturb")
+	}
+	if err := checkFault(*fault, *delay); err != nil {
+		return exitError, err
 	}
 
 	p, err := proxy.Start(*listen, *to)
@@ -30,7 +35,7 @@ func runProxy(ctx context.Context, args []string) (int, error) {
 		return exitError, err
 	}
 	defer p.Close()
-	fmt.Printf("forwarding %s to %s\npress Enter for a %v shock, Ctrl+C to quit\n", p.Addr(), *to, *shock)
+	fmt.Printf("forwarding %s to %s\npress Enter for a %v shock, Ctrl+C to quit\n", p.Addr(), *to, *length)
 
 	enter := make(chan struct{})
 	go func() {
@@ -49,9 +54,11 @@ func runProxy(ctx context.Context, args []string) (int, error) {
 				continue
 			}
 		}
-		fmt.Printf("shock: replies are %v late for %v\n", *delay, *shock)
-		if err := p.Shock(ctx, *delay, *shock); err != nil {
+		fmt.Println("shock:", report.Shock(*fault, *delay, *length))
+		if err := shock(ctx, p, *fault, *delay, *length); ctx.Err() != nil {
 			return exitOK, nil
+		} else if err != nil {
+			return exitError, err
 		}
 		fmt.Println("shock over")
 	}

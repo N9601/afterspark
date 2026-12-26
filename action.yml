@@ -5,7 +5,7 @@ inputs:
     description: Address of the running app to send traffic to
     required: true
   dependency:
-    description: host:port of the thing to slow down, such as the app's database
+    description: host:port of the thing to disturb, such as the app's database
     required: true
   listen:
     description: host:port the app is set up to use to reach that dependency
@@ -13,6 +13,9 @@ inputs:
   load:
     description: Requests a second to send. Use the busiest traffic you expect.
     required: true
+  fault:
+    description: "slow (late replies) or down (connections refused)"
+    default: slow
   shock:
     description: How long the shock lasts
     default: 10s
@@ -32,6 +35,7 @@ runs:
         DEPENDENCY: ${{ inputs.dependency }}
         LISTEN: ${{ inputs.listen }}
         LOAD: ${{ inputs.load }}
+        FAULT: ${{ inputs.fault }}
         SHOCK: ${{ inputs.shock }}
         ARGS: ${{ inputs.args }}
         ACTION_PATH: ${{ github.action_path }}
@@ -41,7 +45,7 @@ runs:
         # ARGS is left unquoted on purpose, so it can hold several flags.
         # shellcheck disable=SC2086
         "$RUNNER_TEMP/afterspark" test --url "$URL" --dependency "$DEPENDENCY" --listen "$LISTEN" \
-          --load "$LOAD" --shock "$SHOCK" $ARGS > "$RUNNER_TEMP/afterspark.txt" || code=$?
+          --load "$LOAD" --fault "$FAULT" --shock "$SHOCK" $ARGS > "$RUNNER_TEMP/afterspark.txt" || code=$?
         cat "$RUNNER_TEMP/afterspark.txt"
         {
           echo '### Afterspark'

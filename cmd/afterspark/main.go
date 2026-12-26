@@ -16,7 +16,7 @@ usage: afterspark <command> [flags]
 
   test    shock the app once and say whether it recovers
   find    find the load at which the app stops recovering
-  proxy   only slow a dependency down, each time you press Enter
+  proxy   only disturb a dependency, each time you press Enter
 
 Run "afterspark <command> --help" for the flags. Use it only on a test copy of
 an app you own: it is meant to push that app into an outage.

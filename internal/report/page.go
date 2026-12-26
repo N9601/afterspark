@@ -63,7 +63,7 @@ type bar struct {
 // Trial writes the page for one trial.
 func Trial(w io.Writer, s Settings, r trial.Report) error {
 	v := view{Words: ForTrial(r), Settings: s.facts(), When: s.When.Format("2 January 2006, 15:04")}
-	v.Facts = []fact{{"Traffic", fmt.Sprintf("%g requests a second", r.Load)}, {"Shock", fmt.Sprintf("replies %s late for %s", length(s.Delay), length(s.Shock))}}
+	v.Facts = []fact{{"Traffic", fmt.Sprintf("%g requests a second", r.Load)}, {"Shock", Shock(s.Fault, s.Delay, s.Shock)}}
 	switch r.Outcome {
 	case trial.Recovered:
 		v.Facts = append(v.Facts, fact{"Time to recover", seconds(r.TookSec)})
@@ -174,8 +174,8 @@ func draw(r trial.Report) strip {
 func (s Settings) facts() []fact {
 	return []fact{
 		{"App", cleanURL(s.URL)},
-		{"Slowed down", s.Dependency},
-		{"Shock", fmt.Sprintf("replies %s late for %s", length(s.Delay), length(s.Shock))},
+		{"Dependency", s.Dependency},
+		{"Shock", Shock(s.Fault, s.Delay, s.Shock)},
 		{"Counts as failed", "no good reply within " + length(s.Timeout)},
 		{"Time allowed to recover", length(s.Wait)},
 	}

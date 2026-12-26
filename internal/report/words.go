@@ -157,9 +157,24 @@ func length(d time.Duration) string {
 	return d.String()
 }
 
+// The kinds of shock.
+const (
+	Slow = "slow"
+	Down = "down"
+)
+
+// Shock describes a shock in a few words.
+func Shock(fault string, delay, shock time.Duration) string {
+	if fault == Down {
+		return "gone for " + length(shock)
+	}
+	return fmt.Sprintf("replies %s late for %s", length(delay), length(shock))
+}
+
 // Settings is what a test was run with.
 type Settings struct {
 	URL, Dependency string
+	Fault           string // Slow or Down
 	Shock, Delay    time.Duration
 	Timeout, Wait   time.Duration
 	When            time.Time

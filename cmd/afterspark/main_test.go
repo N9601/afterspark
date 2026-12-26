@@ -33,6 +33,8 @@ func TestBadCommandsAreErrors(t *testing.T) {
 		{"find", "--url", "http://localhost", "--dependency", "localhost:1", "--max", "50", "--need", "60"},
 		{"find", "--min", "9", "--max", "3"},
 		{"proxy"},
+		{"proxy", "--to", "localhost:1", "--fault", "odd"},
+		{"test", "--url", "http://localhost", "--dependency", "localhost:1", "--load", "9", "--fault", "odd"},
 	} {
 		if code, err := run(context.Background(), args); code != exitError || err == nil {
 			t.Errorf("%v: got code %d and error %v", args, code, err)

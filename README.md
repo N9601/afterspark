@@ -33,7 +33,7 @@ Status: early. It works on the bundled practice apps and on real software (see [
 
 ## Results
 
-Each one slows a dependency down for 5 seconds, then lets it go.
+Each test slows a dependency down for 5 seconds, then lets it go.
 
 | App | What happened |
 |-----|---------------|
@@ -71,10 +71,19 @@ afterspark find --url http://localhost:8080 --dependency localhost:5432 --min 10
 
 Set `--timeout` to the longest wait your users would accept: a slower reply counts as failed.
 
+## Two kinds of shock
+
+| Flag | What the app sees | Like |
+|------|-------------------|------|
+| `--fault slow` (default) | replies arrive late, by `--delay` | an overloaded database, a bad network |
+| `--fault down` | connections break and new ones are refused | a restart or a crash |
+
+Test both, because they can give opposite answers. At 60 requests a second, the practice app that gets stuck recovers at once when its database is gone for 5 seconds. When the same database is slow for 5 seconds, it stays down until the traffic is cut: every query still reaches the database, along with its retries, and the backlog outlives the shock.
+
 ## How it decides
 
 1. Send steady traffic that keeps arriving even when the app slows down, as real users do. It never pauses, because a pause of under a second can be enough to free a stuck app.
-2. Slow down the dependency's replies for a few seconds, then stop.
+2. Disturb the dependency for a few seconds, then stop.
 3. Wait for at least 95% of requests to work again.
 4. If they do not, cut the traffic. An app that comes back now was held down by its own load. One that does not has probably crashed.
 
@@ -109,7 +118,8 @@ For other tools, `--json` prints the full result and `--metrics file.prom` write
 
 ## Limits
 
-- It shocks one dependency, in one way: slow replies. An app that recovers from this can still get stuck after another kind of fault.
+- It shocks one dependency, in two ways. An app that recovers from both can still get stuck after another kind of fault.
+- With `--fault down` only the connections go away. The dependency itself keeps running, so a real restart can be harder on an app, for example because the database's cache starts empty.
 - All traffic goes to one URL with GET.
 - "Stuck" means still down after `--wait` (30 seconds unless you change it). A very slow recovery can look the same; Afterspark says so if the app was still improving.
 - Near the tipping point the same load can go either way. `find` repeats each side 3 times, which still leaves room for chance; raise `--repeat` for a firmer answer.

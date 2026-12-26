@@ -20,14 +20,16 @@ type target struct {
 	dependency string
 	listen     string
 	delay      time.Duration
+	fault      string
 }
 
 func (t *target) flags(fs *flag.FlagSet) {
 	fs.StringVar(&t.trial.URL, "url", "", "address of the app to send traffic to")
-	fs.StringVar(&t.dependency, "dependency", "", "host:port of the thing to slow down, such as the app's database")
+	fs.StringVar(&t.dependency, "dependency", "", "host:port of the thing to disturb, such as the app's database")
 	fs.StringVar(&t.listen, "listen", "localhost:7001", "host:port the app must use to reach that dependency during the test")
+	fs.StringVar(&t.fault, "fault", report.Slow, faultHelp)
 	fs.DurationVar(&t.trial.Shock, "shock", 10*time.Second, "how long the shock lasts")
-	fs.DurationVar(&t.delay, "delay", time.Second, "how late the dependency's replies are during the shock")
+	fs.DurationVar(&t.delay, "delay", time.Second, "how late the dependency's replies are during a slow shock")
 	fs.DurationVar(&t.trial.Timeout, "timeout", 2*time.Second, "a reply slower than this counts as failed")
 	fs.DurationVar(&t.trial.Before, "before", 5*time.Second, "steady traffic before the shock")
 	fs.DurationVar(&t.trial.Window, "window", 5*time.Second, "how long the app must be healthy to count as recovered")
@@ -41,10 +43,10 @@ func (t *target) start() (*proxy.Proxy, error) {
 		return nil, errors.New("--url is needed: the app to send traffic to")
 	}
 	if t.dependency == "" {
-		return nil, errors.New("--dependency is needed: the host:port of the thing to slow down")
+		return nil, errors.New("--dependency is needed: the host:port of the thing to disturb")
 	}
-	if t.delay <= 0 {
-		return nil, errors.New("--delay must be more than 0")
+	if err := checkFault(t.fault, t.delay); err != nil {
+		return nil, err
 	}
 	p, err := proxy.Start(t.listen, t.dependency)
 	if err != nil {
@@ -61,9 +63,9 @@ func (t *target) try(ctx context.Context, p *proxy.Proxy, load float64, say func
 	p.RanOutOfPorts() // forget anything from an earlier trial
 	r, err := trial.Run(ctx, cfg, func(ctx context.Context) error {
 		if !p.Used() {
-			return fmt.Errorf("the app is working but not using %s, so slowing it down would change nothing: point the app at that address and try again", p.Addr())
+			return fmt.Errorf("the app is working but not using %s, so a shock would change nothing: point the app at that address and try again", p.Addr())
 		}
-		return p.Shock(ctx, t.delay, cfg.Shock)
+		return shock(ctx, p, t.fault, t.delay, cfg.Shock)
 	}, say)
 	if errors.Is(err, trial.ErrNotReady) && !p.Used() {
 		err = fmt.Errorf("%w (nothing has come through %s yet)", err, p.Addr())
@@ -77,6 +79,25 @@ func (t *target) try(ctx context.Context, p *proxy.Proxy, load float64, say func
 func say(msg string) { fmt.Fprintf(os.Stderr, "%s  %s\n", time.Now().Format("15:04:05"), msg) }
 
 func (t *target) settings(when time.Time) report.Settings {
-	return report.Settings{URL: t.trial.URL, Dependency: t.dependency, Shock: t.trial.Shock, Delay: t.delay,
+	return report.Settings{URL: t.trial.URL, Dependency: t.dependency, Fault: t.fault, Shock: t.trial.Shock, Delay: t.delay,
 		Timeout: t.trial.Timeout, Wait: t.trial.Wait, When: when}
+}
+
+const faultHelp = `the kind of shock: "slow" makes the dependency's replies late, "down" makes it refuse connections as if it were gone`
+
+func checkFault(fault string, delay time.Duration) error {
+	switch {
+	case fault != report.Slow && fault != report.Down:
+		return fmt.Errorf("--fault must be %q or %q, not %q", report.Slow, report.Down, fault)
+	case fault == report.Slow && delay <= 0:
+		return errors.New("--delay must be more than 0")
+	}
+	return nil
+}
+
+func shock(ctx context.Context, p *proxy.Proxy, fault string, delay, length time.Duration) error {
+	if fault == report.Down {
+		return p.Outage(ctx, length)
+	}
+	return p.Shock(ctx, delay, length)
 }
