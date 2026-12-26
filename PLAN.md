@@ -44,7 +44,7 @@ CI runs the Action, the image and the Kubernetes example on every change.
 Published results for popular open source apps, with the steps to repeat them.
 
 - [x] [Gogs](examples/gogs), with the cause confirmed by a small patch
-- [x] A tested fix for the current Gogs release, 0.14.4 (not sent)
+- [x] A tested fix for the current Gogs release, 0.14.4 ([sent to Gogs](https://github.com/gogs/gogs/pull/8749))
 - [x] [Gitea](examples/gitea), compared with Gogs
 - [x] Both again with the database gone
 
