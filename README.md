@@ -1,5 +1,7 @@
 # Afterspark
 
+[![CI](https://github.com/N9601/afterspark/actions/workflows/ci.yml/badge.svg)](https://github.com/N9601/afterspark/actions/workflows/ci.yml)
+
 Find out if your app can recover by itself.
 
 Some outages keep going after their cause is gone. A ten-second hiccup makes every client retry, the retries overload the server, and it never comes back. Researchers call this a metastable failure. Afterspark gives a test copy of your app a short shock, removes it, and measures whether the app recovers. It can also find the load at which it no longer does.
@@ -27,7 +29,7 @@ The page above is a real run on the bundled practice app that gets stuck. In the
   down.
 ```
 
-Status: early. It works on the bundled practice apps and on real software (see [Results](#results)). The Docker image, Kubernetes example and GitHub Action are written but have not been run on GitHub yet. [PLAN.md](PLAN.md) lists what comes next.
+Status: early, but it works on the bundled practice apps and on real software (see [Results](#results)). [PLAN.md](PLAN.md) lists what comes next.
 
 > Use it only on a test copy of an app you own. It is meant to push that app into an outage.
 
@@ -44,20 +46,15 @@ Each test slows a dependency down for 5 seconds, then lets it go.
 
 ## Try it
 
-You need Go 1.25 or newer. Start the practice app that gets stuck:
+With Go 1.25 or newer:
 
 ```bash
-git clone https://github.com/N9601/afterspark && cd afterspark
-go run ./cmd/practice --db-via localhost:7001
+go run github.com/N9601/afterspark/cmd/afterspark@latest demo
 ```
 
-In a second terminal, shock it once:
+It starts two small shops that differ only in how they retry, slows both databases for 5 seconds, and shows that one recovers and the other does not. It takes about 40 seconds and needs nothing else.
 
-```bash
-go run ./cmd/afterspark test --url http://localhost:8080 --dependency localhost:7000 --load 60
-```
-
-Then start the practice app again with `--fixed` and compare.
+To install it, run `go install github.com/N9601/afterspark/cmd/afterspark@latest`, or download it for Linux, macOS or Windows from [Releases](https://github.com/N9601/afterspark/releases).
 
 ## Use it on your app
 
@@ -103,7 +100,7 @@ An error, such as a wrong address, exits with 2. `find` exits with 1 if you pass
 The repo is also a GitHub Action. It fails the job if the app gets stuck. Start your app first, set up to reach its dependency through `localhost:7001`:
 
 ```yaml
-- uses: N9601/afterspark@main
+- uses: N9601/afterspark@v0.3.0
   with:
     url: http://localhost:8080
     dependency: localhost:5432
@@ -112,7 +109,7 @@ The repo is also a GitHub Action. It fails the job if the app gets stuck. Start 
 
 ## Share the result
 
-Add `--report result.html` to `test` or `find` to get a page like the one at the top. It is a single file that works offline ([example](docs/example.html), to download and open). It leaves out any password or query in the app's address, but it does show the address itself and the dependency's.
+Add `--report result.html` to `test` or `find` to get a page like the one at the top. It is a single file that works offline ([example](https://n9601.github.io/afterspark/example.html)). It leaves out any password or query in the app's address, but it does show the address itself and the dependency's.
 
 For other tools, `--json` prints the full result and `--metrics file.prom` writes it as Prometheus metrics.
 
@@ -136,8 +133,16 @@ Both ask the same small database, which answers 200 queries a second, one questi
 
 When every query is timing out, the stuck app turns 60 requests into 240 queries, more than the database can answer, so it never catches up. Knowing the answers in advance is what makes these apps useful for checking Afterspark itself.
 
+`afterspark demo` runs both. To run one by itself, for example to try the flags, start it in one terminal:
+
 ```bash
-go test ./...
+go run ./cmd/practice --db-via localhost:7001
+```
+
+And shock it from another:
+
+```bash
+go run ./cmd/afterspark test --url http://localhost:8080 --dependency localhost:7000 --load 60
 ```
 
 ## Background

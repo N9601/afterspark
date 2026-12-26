@@ -48,13 +48,15 @@ func (t *target) start() (*proxy.Proxy, error) {
 	if err := checkFault(t.fault, t.delay); err != nil {
 		return nil, err
 	}
-	p, err := proxy.Start(t.listen, t.dependency)
+	p, err := t.listenQuietly()
 	if err != nil {
 		return nil, err
 	}
 	fmt.Fprintf(os.Stderr, "the app must reach %s through %s\n", t.dependency, p.Addr())
 	return p, nil
 }
+
+func (t *target) listenQuietly() (*proxy.Proxy, error) { return proxy.Start(t.listen, t.dependency) }
 
 // try runs one trial through the proxy.
 func (t *target) try(ctx context.Context, p *proxy.Proxy, load float64, say func(string)) (trial.Report, error) {

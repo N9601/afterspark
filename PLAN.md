@@ -20,15 +20,17 @@ Done when both practice apps get the right verdict 10 times out of 10. They did,
 
 Only the load is searched. How long the shock lasts is set by hand.
 
-## v0.3: run it where apps run (started)
+## v0.3: run it where apps run (built)
 
 - [x] Exit codes, JSON and Prometheus metrics
 - [x] A report page to open in a browser
 - [x] A second kind of shock: the dependency is gone, not slow
 - [x] A GitHub Action that can block a release
-- [ ] The Action and CI seen working on GitHub (so far its script has only been run locally)
-- [ ] A Docker image (written, not yet run)
-- [ ] Kubernetes: shock an app in a test cluster ([written](examples/kubernetes), not yet run)
+- [x] A Docker image
+- [x] [Kubernetes](examples/kubernetes): shock an app in a test cluster
+- [x] `afterspark demo`, and downloads for Linux, macOS and Windows
+
+CI runs the Action, the image and the Kubernetes example on every change.
 
 ## v0.4: benchmark (started)
 
