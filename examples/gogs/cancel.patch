@@ -1,0 +1,53 @@
+--- a/internal/db/repo.go
++++ b/internal/db/repo.go
+@@ -1856,6 +1856,8 @@
+ }
+ 
+ type SearchRepoOptions struct {
++	Ctx context.Context // stops the queries when it ends
++
+ 	Keyword  string
+ 	OwnerID  int64
+ 	UserID   int64 // When set results will contain all public/private repositories user has access to
+@@ -1874,6 +1876,9 @@
+ 
+ 	repos = make([]*Repository, 0, opts.PageSize)
+ 	sess := x.Alias("repo")
++	if opts.Ctx != nil {
++		sess = x.Context(opts.Ctx).Alias("repo")
++	}
+ 	// Attempt to find repositories that opts.UserID has access to,
+ 	// this does not include other people's private repositories even if opts.UserID is an admin.
+ 	if !opts.Private && opts.UserID > 0 {
+@@ -2232,6 +2237,12 @@
+ 
+ type RepositoryList []*Repository
+ 
++func (repos RepositoryList) LoadAttributesCtx(ctx context.Context) error {
++	sess := x.NewSession()
++	defer sess.Close()
++	return repos.loadAttributes(sess.Context(ctx))
++}
++
+ func (repos RepositoryList) loadAttributes(e Engine) error {
+ 	if len(repos) == 0 {
+ 		return nil
+--- a/internal/route/home.go
++++ b/internal/route/home.go
+@@ -60,6 +60,7 @@
+ 
+ 	keyword := c.Query("q")
+ 	repos, count, err := db.SearchRepositoryByName(&db.SearchRepoOptions{
++		Ctx:      c.Req.Context(),
+ 		Keyword:  keyword,
+ 		UserID:   c.UserID(),
+ 		OrderBy:  "updated_unix DESC",
+@@ -74,7 +75,7 @@
+ 	c.Data["Total"] = count
+ 	c.Data["Page"] = paginater.New(int(count), conf.UI.ExplorePagingNum, page, 5)
+ 
+-	if err = db.RepositoryList(repos).LoadAttributes(); err != nil {
++	if err = db.RepositoryList(repos).LoadAttributesCtx(c.Req.Context()); err != nil {
+ 		c.Error(err, "load attributes")
+ 		return
+ 	}

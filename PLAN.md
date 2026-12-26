@@ -32,7 +32,8 @@ Only the load is searched. How long the shock lasts is set by hand.
 
 Published results for popular open source apps, with the steps to repeat them.
 
-- [x] [Gogs](examples/gogs)
+- [x] [Gogs](examples/gogs), with the cause confirmed by a small patch
+- [x] [Gitea](examples/gitea), compared with Gogs
 - [ ] More apps, with more trials each
 
 ## Background

@@ -27,11 +27,27 @@ One trial at 300, from a separate run:
 
 Up to 350 pages a second, Gogs always recovered by itself. It just gets much slower at it as the traffic nears its limit.
 
-It does not retry, so nothing multiplies the traffic. But in the version tested, the page's database queries are not told when a visitor has given up, and by default they have no time limit. So after the shock Gogs first works through requests nobody is waiting for. The busier it is, the less room is left for catching up.
+It does not retry, so nothing multiplies the traffic. The cause is work for visitors who have already left. The page's database queries are not told when a visitor gives up, and by default they have no time limit, so after the shock Gogs first works through requests nobody is waiting for. The busier it is, the less room is left for catching up.
+
+## Checking the cause
+
+[cancel.patch](cancel.patch) is a small change that stops this page's queries when the visitor leaves. The original and the changed Gogs were compared on another day, two rounds each, one after the other:
+
+| | Original | With the patch |
+|---|---|---|
+| Recovery at 300 | 3 s, 5 s | at once, at once |
+| Recovery at 400 | 14 s, 48 s | at once, 2 s |
+| Most abandoned requests still open | 1,109 to 1,999 | 1 to 7 |
+
+While it was catching up, the original used all the processor time it was allowed, mostly for visitors who were gone.
+
+The patch is an experiment on one page, not a finished fix, and it has not been sent to the Gogs project. The original was faster here than in the table above. The computer had been restarted in between, so compare the two columns with each other only.
+
+[Gitea](../gitea), which began as a copy of Gogs, already cancels its queries.
 
 At 400, Afterspark's verdict was "stuck" in two of three trials: down for 90 seconds, then fine as soon as the traffic was cut. That is so close to the limit that a longer wait might have shown a very slow recovery instead.
 
-This is not a fault specific to Gogs. Many web apps behave this way.
+This is unlikely to be specific to Gogs: any app that keeps working for visitors who have left can behave this way.
 
 ## What these numbers do not settle
 
