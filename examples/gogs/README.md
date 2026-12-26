@@ -66,7 +66,7 @@ Everything above is Gogs 0.13.3. On 26 December 2026 the current release, 0.14.4
 
 The fix has one cost: each cancelled request writes an error line to Gogs' log, about 700 to 1,700 per trial here.
 
-It has not been sent to the Gogs project.
+It was [sent to the Gogs project](https://github.com/gogs/gogs/pull/8749) on 26 December 2026.
 
 ## When MySQL is gone, not slow
 
