@@ -49,6 +49,20 @@ At 400, Afterspark's verdict was "stuck" in two of three trials: down for 90 sec
 
 This is unlikely to be specific to Gogs: any app that keeps working for visitors who have left can behave this way.
 
+## When MySQL is gone, not slow
+
+With `--fault down`, MySQL's connections break and new ones are refused for 5 seconds. On 26 December both kinds of shock were run in the same session, three rounds each:
+
+| Pages a second | MySQL gone | MySQL slow |
+|---|---|---|
+| 100, 200 | at once, every time | not run |
+| 300 | at once, every time | 1 s, 3 s, 4 s |
+| 400 | at once, every time | 6 s, 6 s, 11 s |
+
+When MySQL is gone every query fails straight away, so no work piles up. Every page failed during those 5 seconds, but Gogs kept running and needed no restart.
+
+This is the unpatched Gogs. It was faster that day than in the first table, so compare within this table only.
+
 ## What these numbers do not settle
 
 Each round was slower than the one before. Before round 1 Gogs handled 500 pages a second without trouble; by round 1's end it could not handle 450. The cause was not looked into. It could be Gogs, MySQL, or the laptop slowing down as it warmed up. So read the table for its shape, not its exact numbers.

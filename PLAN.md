@@ -36,6 +36,7 @@ Published results for popular open source apps, with the steps to repeat them.
 
 - [x] [Gogs](examples/gogs), with the cause confirmed by a small patch
 - [x] [Gitea](examples/gitea), compared with Gogs
+- [x] Both again with the database gone
 - [ ] More apps, with more trials each
 
 ## Background

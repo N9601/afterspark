@@ -11,7 +11,7 @@ Time until healthy again, in three rounds:
 | 300 | at once | at once | at once |
 | 400 | overloaded | 1 s | at once |
 
-"At once" means within a fifth of a second. "Overloaded" means it could not keep up in the seconds before the shock. Why that happened once at 400, when it handled 500 before round 1, was not looked into.
+"At once" means within a fifth of a second. "Overloaded" means it could not keep up in the seconds before the shock. The likely reason is [below](#too-many-connections).
 
 Gogs needed 8 to 12 seconds at 300, and 80 or more at 400.
 
@@ -30,6 +30,24 @@ Three explanations were tested by changing one thing at a time.
 | 400 | at once, three times | 12 s, 17 s, 5 s |
 
 **Something else: yes, not identified.** Even without cancelling, Gitea recovered better than Gogs. In Gogs, [cancelling alone](../gogs#checking-the-cause) removed nearly all of the delay. What else protects Gitea was not found.
+
+## When MySQL is gone, not slow
+
+With `--fault down`, MySQL's connections break and new ones are refused for 5 seconds. In three rounds at 100, 200 and 300 pages a second, Gitea was healthy again at once every time, and needed no restart. At 400 it was healthy at once in one round. In the other two it was overloaded before the shock, for the reason below.
+
+## Too many connections
+
+At 400 pages a second Gitea sometimes fails with no shock at all. By default it opens as many database connections as it likes, and MySQL here accepts 151. A small hiccup makes Gitea open more, MySQL starts refusing them, and pages fail.
+
+This was tested with 22 seconds of steady traffic at 400, in this order:
+
+| Setting | Runs with failed pages | Most connections open |
+|---|---|---|
+| default | 2 of 6 | 64 to 152 |
+| `MAX_OPEN_CONNS = 30` | 0 of 6 | 30 or 31 |
+| default again | 3 of 6 | 84 to 152 |
+
+The five runs with failures are exactly the five that reached 152. So on MySQL, set `MAX_OPEN_CONNS` in Gitea's `[database]` section to less than MySQL's `max_connections`. What starts the hiccup was not looked into.
 
 ## Close to its limit
 
