@@ -10,6 +10,7 @@ import (
 
 	"github.com/N9601/afterspark/internal/ports"
 	"github.com/N9601/afterspark/internal/proxy"
+	"github.com/N9601/afterspark/internal/report"
 	"github.com/N9601/afterspark/internal/trial"
 )
 
@@ -74,3 +75,8 @@ func (t *target) try(ctx context.Context, p *proxy.Proxy, load float64, say func
 }
 
 func say(msg string) { fmt.Fprintf(os.Stderr, "%s  %s\n", time.Now().Format("15:04:05"), msg) }
+
+func (t *target) settings(when time.Time) report.Settings {
+	return report.Settings{URL: t.trial.URL, Dependency: t.dependency, Shock: t.trial.Shock, Delay: t.delay,
+		Timeout: t.trial.Timeout, Wait: t.trial.Wait, When: when}
+}

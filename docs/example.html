@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>The outage outlived its cause - Afterspark</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101a1f);--ink:light-dark(#10222b,#e9f1f1);--soft:light-dark(#546770,#a0b3b8);--line:light-dark(#d5dfe0,#2b3b42);
+--ok:light-dark(#17465a,#8fcfd0);--fail:#ff6a4d;--good:#b5e3dc;--unsure:#ffd95a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+header,main,footer{padding-inline:max(5vw,16px)}
+header>*,main>*,footer>*{max-width:1200px;margin-inline:auto}
+header{color:#10222b;padding-block:clamp(24px,4vw,52px)}
+header.good{background:var(--good)}header.bad{background:var(--fail)}header.unsure{background:var(--unsure)}
+.name{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:15px}
+.name b{font-weight:700}
+h1{font-size:clamp(32px,5.2vw,60px);line-height:1.05;letter-spacing:-.025em;font-weight:750;margin-block:clamp(28px,5vw,64px) 14px;text-wrap:balance}
+h1+p{font-size:clamp(17px,1.7vw,20px);margin-block:0}
+h1+p span{display:block;max-width:44em}
+dl{margin:0}dd{margin:0}
+.facts{display:flex;flex-wrap:wrap;gap:16px clamp(28px,5vw,72px);margin-top:28px}
+.facts dt{font-size:15px}.facts dd{font-size:clamp(20px,2.2vw,26px);font-weight:700;line-height:1.25}
+main{padding-block:clamp(28px,4vw,56px)}
+h2{font-size:22px;line-height:1.2;letter-spacing:-.01em;margin-block:0 6px}
+.key{color:var(--soft);margin-block:0 20px}
+.key i{display:inline-block;width:12px;height:12px;margin-inline:0 6px;vertical-align:-1px}.key span{white-space:nowrap;margin-inline-end:16px}
+.strip{display:flex;gap:3px}
+.phase{display:grid;grid-template-rows:1fr auto;flex-basis:0}
+.bars{display:flex;gap:1px;height:100%}
+.bars i{flex:1;background:var(--fail);display:flex;align-items:end}
+.bars i.none{background:var(--line)}
+.bars b{display:block;width:100%;background:var(--ok)}
+.one .strip{height:clamp(240px,34vw,380px)}
+.phase p{margin:0;padding:8px 0 0;font-size:14px;line-height:1.25;border-top:3px solid var(--line);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phase.shock p{border-color:var(--ink);font-weight:700}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:clamp(28px,5vw,72px);margin-top:clamp(32px,5vw,64px)}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:10px}
+th,td{text-align:start;padding:8px 8px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:400;color:var(--soft)}td:last-child,th:last-child{text-align:end;padding-inline-end:0}
+td{font-variant-numeric:tabular-nums}
+.set td{overflow-wrap:anywhere}
+.next{font-size:18px;margin-block:8px 0}
+.load{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 20px;padding-block:14px;border-top:1px solid var(--line)}
+.load h3{margin:0;font-size:24px;line-height:1.1}.load h3 small{display:block;font-size:14px;font-weight:400;color:var(--soft);line-height:1.35;margin-top:4px}
+.try{display:grid;grid-template-columns:minmax(0,1fr) 172px;gap:14px;align-items:center;margin-bottom:6px;font-size:14px}
+.try .strip{height:34px;gap:2px}.try .bars{gap:0}.try .phase{grid-template-rows:1fr}.try .phase p{display:none}
+.try .phase.shock{border-bottom:3px solid var(--ink)}.try .phase{border-bottom:3px solid transparent}
+.tip{background:var(--ink);color:var(--bg);font-weight:700;padding:6px 12px}
+footer{color:var(--soft);font-size:14px;padding-bottom:32px}
+@media(max-width:640px){.strip{gap:2px}.one .bars{gap:0}.phase:not(.shock) p{color:transparent}.phase.shock p{overflow:visible}.load{grid-template-columns:1fr}.try{grid-template-columns:1fr;gap:2px;margin-bottom:12px}}
+@media print{header,.bars i,.bars b,.tip{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header class="bad">
+<div class="name"><b>Afterspark</b><span>26 December 2026, 14:53</span></div>
+<h1>The outage outlived its cause</h1>
+<p><span>At 60 requests a second, the app stayed down after the shock was over. It came back only when the traffic was cut, so its own load was holding it down.</span></p>
+<dl class="facts"><div><dt>Traffic</dt><dd>60 requests a second</dd></div><div><dt>Shock</dt><dd>replies 1 second late for 5 seconds</dd></div><div><dt>Still down after</dt><dd>12 seconds</dd></div></dl>
+</header>
+<main>
+
+<h2>The test, second by second</h2>
+<p class="key"><span><i style="background:var(--ok)"></i>requests that worked</span><span><i style="background:var(--fail)"></i>requests that failed</span></p>
+<div class="one"><div class="strip" role="img" aria-label="Stuck"><div class="phase ready" style="flex-grow:7"><div class="bars"><i title="Second 1, warm-up: 0% worked"><b style="height:0%"></b></i><i title="Second 2, warm-up: 66% worked"><b style="height:66%"></b></i><i title="Second 3, warm-up: 100% worked"><b style="height:100%"></b></i><i title="Second 4, warm-up: 100% worked"><b style="height:100%"></b></i><i title="Second 5, warm-up: 100% worked"><b style="height:100%"></b></i><i title="Second 6, warm-up: 100% worked"><b style="height:100%"></b></i><i title="Second 7, warm-up: 100% worked"><b style="height:100%"></b></i></div><p>warm-up</p></div><div class="phase before" style="flex-grow:6"><div class="bars"><i title="Second 8, normal: 100% worked"><b style="height:100%"></b></i><i title="Second 9, normal: 100% worked"><b style="height:100%"></b></i><i title="Second 10, normal: 100% worked"><b style="height:100%"></b></i><i title="Second 11, normal: 100% worked"><b style="height:100%"></b></i><i title="Second 12, normal: 100% worked"><b style="height:100%"></b></i><i title="Second 13, normal: 100% worked"><b style="height:100%"></b></i></div><p>normal</p></div><div class="phase shock" style="flex-grow:5"><div class="bars"><i title="Second 14, shock: 0% worked"><b style="height:0%"></b></i><i title="Second 15, shock: 0% worked"><b style="height:0%"></b></i><i title="Second 16, shock: 0% worked"><b style="height:0%"></b></i><i title="Second 17, shock: 0% worked"><b style="height:0%"></b></i><i title="Second 18, shock: 0% worked"><b style="height:0%"></b></i></div><p>shock</p></div><div class="phase after" style="flex-grow:18"><div class="bars"><i title="Second 19, after: 0% worked"><b style="height:0%"></b></i><i title="Second 20, after: 0% worked"><b style="height:0%"></b></i><i title="Second 21, after: 0% worked"><b style="height:0%"></b></i><i title="Second 22, after: 0% worked"><b style="height:0%"></b></i><i title="Second 23, after: 0% worked"><b style="height:0%"></b></i><i title="Second 24, after: 0% worked"><b style="height:0%"></b></i><i title="Second 25, after: 0% worked"><b style="height:0%"></b></i><i title="Second 26, after: 0% worked"><b style="height:0%"></b></i><i title="Second 27, after: 0% worked"><b style="height:0%"></b></i><i title="Second 28, after: 0% worked"><b style="height:0%"></b></i><i title="Second 29, after: 0% worked"><b style="height:0%"></b></i><i title="Second 30, after: 0% worked"><b style="height:0%"></b></i><i title="Second 31, after: 0% worked"><b style="height:0%"></b></i><i title="Second 32, after: 0% worked"><b style="height:0%"></b></i><i title="Second 33, after: 0% worked"><b style="height:0%"></b></i><i title="Second 34, after: 0% worked"><b style="height:0%"></b></i><i title="Second 35, after: 0% worked"><b style="height:0%"></b></i><i title="Second 36, after: 0% worked"><b style="height:0%"></b></i></div><p>after</p></div><div class="phase cut" style="flex-grow:11"><div class="bars"><i title="Second 37, traffic cut: 0% worked"><b style="height:0%"></b></i><i title="Second 38, traffic cut: 0% worked"><b style="height:0%"></b></i><i title="Second 39, traffic cut: 0% worked"><b style="height:0%"></b></i><i title="Second 40, traffic cut: 0% worked"><b style="height:0%"></b></i><i title="Second 41, traffic cut: 33% worked"><b style="height:33%"></b></i><i title="Second 42, traffic cut: 100% worked"><b style="height:100%"></b></i><i title="Second 43, traffic cut: 100% worked"><b style="height:100%"></b></i><i title="Second 44, traffic cut: 100% worked"><b style="height:100%"></b></i><i title="Second 45, traffic cut: 100% worked"><b style="height:100%"></b></i><i title="Second 46, traffic cut: 100% worked"><b style="height:100%"></b></i><i title="Second 47, traffic cut: 100% worked"><b style="height:100%"></b></i></div><p>traffic cut</p></div><div class="phase restored" style="flex-grow:4"><div class="bars"><i title="Second 48, traffic back: 100% worked"><b style="height:100%"></b></i><i title="Second 49, traffic back: 100% worked"><b style="height:100%"></b></i><i title="Second 50, traffic back: 100% worked"><b style="height:100%"></b></i><i title="Second 51, traffic back: 100% worked"><b style="height:100%"></b></i></div><p>traffic back</p></div></div></div>
+<div class="pair">
+<section><h2>What to do next</h2><p class="next">Look for what keeps the load up: retries with no limit, work for callers who have already given up, or queues with no limit.</p></section>
+<section><h2>Each stage</h2><table><thead><tr><th>Stage</th><th>Traffic</th><th>Length</th><th>Worked</th></tr></thead><tbody><tr><td>warm-up</td><td>6 a second</td><td>7 s</td><td>80%</td></tr><tr><td>normal</td><td>60 a second</td><td>6 s</td><td>100%</td></tr><tr><td>shock</td><td>60 a second</td><td>5 s</td><td>0%</td></tr><tr><td>after</td><td>60 a second</td><td>18 s</td><td>0%</td></tr><tr><td>traffic cut</td><td>6 a second</td><td>11 s</td><td>57%</td></tr><tr><td>traffic back</td><td>60 a second</td><td>4 s</td><td>100%</td></tr></tbody></table></section>
+<section class="set"><h2>How it was tested</h2><table><tbody><tr><th>App</th><td>http://127.0.0.1:18080</td></tr><tr><th>Slowed down</th><td>127.0.0.1:17000</td></tr><tr><th>Shock</th><td>replies 1 second late for 5 seconds</td></tr><tr><th>Counts as failed</th><td>no good reply within 2 seconds</td></tr><tr><th>Time allowed to recover</th><td>12 seconds</td></tr></tbody></table></section>
+</div>
+</main>
+<footer><p>The app counts as healthy when at least 95% of requests work.</p></footer>
+</body>
+</html>

@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,18 +41,26 @@ func TestBadCommandsAreErrors(t *testing.T) {
 }
 
 func TestBars(t *testing.T) {
-	if got := bars([]float64{0, 0.5, 1, -1}); got != "▁▄█ " {
+	if got := (screen{}).bars([]float64{0, 0.5, 1, -1}); got != "▁▄█ " {
 		t.Errorf("got %q", got)
 	}
 }
 
-func TestMixed(t *testing.T) {
-	sharp := search.Answer{Safe: 52, Unsafe: 55, Tried: []search.Tally{
-		{Load: 52, Recovered: 3}, {Load: 55, Stuck: 3}, {Load: 60, Stuck: 1}}}
-	gradual := search.Answer{Safe: 25, Unsafe: 60, Tried: []search.Tally{
-		{Load: 25, Recovered: 3}, {Load: 30, Stuck: 1}, {Load: 45, Recovered: 1}, {Load: 60, Stuck: 3}}}
-	if mixed(sharp) || !mixed(gradual) {
-		t.Errorf("sharp: %v, gradual: %v", mixed(sharp), mixed(gradual))
+func TestColourOnlyWhenAsked(t *testing.T) {
+	r := trial.Report{Load: 60, Outcome: trial.Stuck, Phases: []trial.Phase{{Name: "after", Rate: 60, Worked: []float64{0, 1}}}}
+	for _, colour := range []bool{false, true} {
+		var b strings.Builder
+		screen{&b, colour}.trial(r)
+		if !strings.Contains(b.String(), "STUCK") || strings.Contains(b.String(), "\x1b[") != colour {
+			t.Errorf("colour %v: got %q", colour, b.String())
+		}
+	}
+}
+
+func TestSqueeze(t *testing.T) {
+	got := squeeze([]float64{0, 1, -1, 1, -1, -1, 0.5}, 2)
+	if want := []float64{0.5, 1, -1, 0.5}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

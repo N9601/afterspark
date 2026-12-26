@@ -6,17 +6,25 @@ Some outages keep going after their cause is gone. A ten-second hiccup makes eve
 
 It tests the real running app, not a model of it, and needs no change to the app's code.
 
+![A report page: the tipping point is between 50 and 55 requests a second, with every trial drawn second by second](docs/report.png)
+
+The page above is a real run on the bundled practice app that gets stuck. In the terminal, a single test looks like this:
+
 ```text
-share of requests that worked, one bar a second
+  Share of requests that worked, one bar a second
 
-  ready         6/s  █████
-  before       60/s  ███████
-  shock        60/s  ▁▁▁▁▁
-  after        60/s  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-  cut           6/s  ▁▁▁▂█████
-  restored     60/s  █████
+  warm-up          6/s  ██████
+  normal          60/s  ██████
+  shock           60/s  ▁▁▁▁▁
+  after           60/s  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+  traffic cut      6/s  ▁▁▁▁▃██████
+  traffic back    60/s  ████
 
-STUCK at 60 requests a second: still down 10s after the shock ended, and only came back when the traffic was cut
+   STUCK   The outage outlived its cause
+
+  At 60 requests a second, the app stayed down after the shock was over. It
+  came back only when the traffic was cut, so its own load was holding it
+  down.
 ```
 
 Status: early. It works on the bundled practice apps and on real software (see [Results](#results)). The Docker image, Kubernetes example and GitHub Action are written but have not been run on GitHub yet. [PLAN.md](PLAN.md) lists what comes next.
@@ -92,6 +100,10 @@ The repo is also a GitHub Action. It fails the job if the app gets stuck. Start 
     dependency: localhost:5432
     load: "60"
 ```
+
+## Share the result
+
+Add `--report result.html` to `test` or `find` to get a page like the one at the top. It is a single file that works offline ([example](docs/example.html), to download and open). It leaves out any password or query in the app's address, but it does show the address itself and the dependency's.
 
 For other tools, `--json` prints the full result and `--metrics file.prom` writes it as Prometheus metrics.
 

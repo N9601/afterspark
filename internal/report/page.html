@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>{{.Title}} - Afterspark</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101a1f);--ink:light-dark(#10222b,#e9f1f1);--soft:light-dark(#546770,#a0b3b8);--line:light-dark(#d5dfe0,#2b3b42);
+--ok:light-dark(#17465a,#8fcfd0);--fail:#ff6a4d;--good:#b5e3dc;--unsure:#ffd95a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+header,main,footer{padding-inline:max(5vw,16px)}
+header>*,main>*,footer>*{max-width:1200px;margin-inline:auto}
+header{color:#10222b;padding-block:clamp(24px,4vw,52px)}
+header.good{background:var(--good)}header.bad{background:var(--fail)}header.unsure{background:var(--unsure)}
+.name{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:15px}
+.name b{font-weight:700}
+h1{font-size:clamp(32px,5.2vw,60px);line-height:1.05;letter-spacing:-.025em;font-weight:750;margin-block:clamp(28px,5vw,64px) 14px;text-wrap:balance}
+h1+p{font-size:clamp(17px,1.7vw,20px);margin-block:0}
+h1+p span{display:block;max-width:44em}
+dl{margin:0}dd{margin:0}
+.facts{display:flex;flex-wrap:wrap;gap:16px clamp(28px,5vw,72px);margin-top:28px}
+.facts dt{font-size:15px}.facts dd{font-size:clamp(20px,2.2vw,26px);font-weight:700;line-height:1.25}
+main{padding-block:clamp(28px,4vw,56px)}
+h2{font-size:22px;line-height:1.2;letter-spacing:-.01em;margin-block:0 6px}
+.key{color:var(--soft);margin-block:0 20px}
+.key i{display:inline-block;width:12px;height:12px;margin-inline:0 6px;vertical-align:-1px}.key span{white-space:nowrap;margin-inline-end:16px}
+.strip{display:flex;gap:3px}
+.phase{display:grid;grid-template-rows:1fr auto;flex-basis:0}
+.bars{display:flex;gap:1px;height:100%}
+.bars i{flex:1;background:var(--fail);display:flex;align-items:end}
+.bars i.none{background:var(--line)}
+.bars b{display:block;width:100%;background:var(--ok)}
+.one .strip{height:clamp(240px,34vw,380px)}
+.phase p{margin:0;padding:8px 0 0;font-size:14px;line-height:1.25;border-top:3px solid var(--line);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phase.shock p{border-color:var(--ink);font-weight:700}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:clamp(28px,5vw,72px);margin-top:clamp(32px,5vw,64px)}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:10px}
+th,td{text-align:start;padding:8px 8px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:400;color:var(--soft)}td:last-child,th:last-child{text-align:end;padding-inline-end:0}
+td{font-variant-numeric:tabular-nums}
+.set td{overflow-wrap:anywhere}
+.next{font-size:18px;margin-block:8px 0}
+.load{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 20px;padding-block:14px;border-top:1px solid var(--line)}
+.load h3{margin:0;font-size:24px;line-height:1.1}.load h3 small{display:block;font-size:14px;font-weight:400;color:var(--soft);line-height:1.35;margin-top:4px}
+.try{display:grid;grid-template-columns:minmax(0,1fr) 172px;gap:14px;align-items:center;margin-bottom:6px;font-size:14px}
+.try .strip{height:34px;gap:2px}.try .bars{gap:0}.try .phase{grid-template-rows:1fr}.try .phase p{display:none}
+.try .phase.shock{border-bottom:3px solid var(--ink)}.try .phase{border-bottom:3px solid transparent}
+.tip{background:var(--ink);color:var(--bg);font-weight:700;padding:6px 12px}
+footer{color:var(--soft);font-size:14px;padding-bottom:32px}
+@media(max-width:640px){.strip{gap:2px}.one .bars{gap:0}.phase:not(.shock) p{color:transparent}.phase.shock p{overflow:visible}.load{grid-template-columns:1fr}.try{grid-template-columns:1fr;gap:2px;margin-bottom:12px}}
+@media print{header,.bars i,.bars b,.tip{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header class="{{.Tone}}">
+<div class="name"><b>Afterspark</b><span>{{.When}}</span></div>
+<h1>{{.Title}}</h1>
+<p><span>{{.Meaning}}</span></p>
+<dl class="facts">{{range .Facts}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
+</header>
+<main>
+{{define "strip"}}<div class="strip" role="img" aria-label="{{.Label}}">{{range .Phases}}<div class="phase {{.Kind}}" style="flex-grow:{{len .Bars}}"><div class="bars">{{range .Bars}}<i title="{{.Title}}"{{if .Empty}} class="none"{{end}}>{{if not .Empty}}<b style="height:{{.Percent}}%"></b>{{end}}</i>{{end}}</div><p>{{.Name}}</p></div>{{end}}{{if .Rest}}<div style="flex:{{.Rest}} 0 0"></div>{{end}}</div>{{end}}
+{{- if .Strip}}
+<h2>The test, second by second</h2>
+<p class="key"><span><i style="background:var(--ok)"></i>requests that worked</span><span><i style="background:var(--fail)"></i>requests that failed</span></p>
+<div class="one">{{template "strip" .Strip}}</div>
+{{- end}}
+{{- if .Loads}}
+<h2>Every trial, by requests a second</h2>
+<p class="key"><span><i style="background:var(--ok)"></i>requests that worked</span><span><i style="background:var(--fail)"></i>requests that failed</span><span><i style="background:var(--ink);height:3px;vertical-align:4px"></i>shock</span></p>
+<div>{{range .Loads}}{{if .Border}}<div class="tip">{{.Border}}</div>{{end}}
+<section class="load"><h3>{{.Load}}{{if .Note}}<small>{{.Note}}</small>{{end}}</h3><div>{{range .Strips}}<div class="try">{{template "strip" .}}<span>{{.Label}}</span></div>{{end}}</div></section>{{end}}</div>
+{{- end}}
+<div class="pair">
+{{- if .Next}}
+<section><h2>What to do next</h2><p class="next">{{.Next}}</p></section>
+{{- end}}
+{{- if .Table}}
+<section><h2>Each stage</h2><table><thead><tr><th>Stage</th><th>Traffic</th><th>Length</th><th>Worked</th></tr></thead><tbody>{{range .Table}}<tr><td>{{.Name}}</td><td>{{.Traffic}}</td><td>{{.Length}}</td><td>{{.Worked}}</td></tr>{{end}}</tbody></table></section>
+{{- end}}
+<section class="set"><h2>How it was tested</h2><table><tbody>{{range .Settings}}<tr><th>{{.Name}}</th><td>{{.Value}}</td></tr>{{end}}</tbody></table></section>
+</div>
+</main>
+<footer><p>The app counts as healthy when at least 95% of requests work.</p></footer>
+</body>
+</html>

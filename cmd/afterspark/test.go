@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
-	"strings"
+	"time"
 
+	"github.com/N9601/afterspark/internal/report"
 	"github.com/N9601/afterspark/internal/trial"
 )
 
@@ -18,6 +20,7 @@ func runTest(ctx context.Context, args []string) (int, error) {
 	load := fs.Float64("load", 0, "requests a second to send")
 	asJSON := fs.Bool("json", false, "print the full result as JSON")
 	metrics := fs.String("metrics", "", "also write the result to this file as Prometheus metrics")
+	page := fs.String("report", "", "also write the result to this file as a page to open in a browser")
 	if err := fs.Parse(args); err != nil {
 		return exitError, err
 	}
@@ -34,6 +37,7 @@ func runTest(ctx context.Context, args []string) (int, error) {
 		return exitError, err
 	}
 
+	began := time.Now()
 	r, err := t.try(ctx, p, *load, say)
 	if err != nil {
 		return exitError, err
@@ -43,12 +47,20 @@ func runTest(ctx context.Context, args []string) (int, error) {
 			return exitError, err
 		}
 	}
+	if *page != "" {
+		if err := report.Save(*page, func(w io.Writer) error { return report.Trial(w, t.settings(began), r) }); err != nil {
+			return exitError, err
+		}
+	}
 	if *asJSON {
 		out := json.NewEncoder(os.Stdout)
 		out.SetIndent("", "  ")
 		out.Encode(r)
 	} else {
-		printReport(r)
+		newScreen(os.Stdout).trial(r)
+	}
+	if *page != "" {
+		fmt.Fprintln(os.Stderr, "report written to", *page)
 	}
 	return exitCode(r.Outcome), nil
 }
@@ -62,26 +74,4 @@ func exitCode(o trial.Outcome) int {
 	default:
 		return exitUnsure
 	}
-}
-
-func printReport(r trial.Report) {
-	fmt.Printf("\nshare of requests that worked, one bar a second\n\n")
-	for _, p := range r.Phases {
-		fmt.Printf("  %-9s %5.3g/s  %s\n", p.Name, p.Rate, bars(p.Worked))
-	}
-	fmt.Printf("\n%s at %g requests a second: %s\n", strings.ToUpper(string(r.Outcome)), r.Load, r.Reason)
-}
-
-// bars draws each share as a block from low (nothing worked) to full height.
-func bars(shares []float64) string {
-	levels := []rune("▁▂▃▄▅▆▇█")
-	var b strings.Builder
-	for _, s := range shares {
-		if s < 0 {
-			b.WriteRune(' ')
-			continue
-		}
-		b.WriteRune(levels[int(s*float64(len(levels)-1))])
-	}
-	return b.String()
 }
