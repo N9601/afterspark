@@ -68,6 +68,48 @@ afterspark find --url http://localhost:8080 --dependency localhost:5432 --min 10
 
 Set `--timeout` to the longest wait your users would accept: a slower reply counts as failed.
 
+## Send real traffic
+
+This is new since v0.3.0, so until the next release run it with `go run github.com/N9601/afterspark/cmd/afterspark@main`.
+
+By default every request is a GET to `--url`. Real users log in, search and buy, and those cost an app very different amounts of work. List the requests in a JSON file and pass it with `--requests`:
+
+```json
+[
+  {"path": "/", "weight": 8},
+  {"path": "/search?q=lamp", "weight": 3},
+  {
+    "method": "POST",
+    "path": "/orders",
+    "headers": {"Authorization": "Bearer ${SHOP_TOKEN}"},
+    "body": {"item": "lamp", "count": 1},
+    "weight": 1
+  }
+]
+```
+
+```bash
+afterspark test --url http://localhost:8080 --requests requests.json --dependency localhost:5432 --load 120
+```
+
+- `weight` is how often a request is sent compared with the others. It is 1 if you leave it out.
+- `${NAME}` is replaced by that environment variable, so tokens stay out of the file. They never appear in the results either.
+- A `body` can be text, or JSON as above, which also sets the content type.
+- Paths belong to the app at `--url`, so the list cannot send traffic to another address. If the app answers with a redirect, though, that is followed.
+- Results use the method and path as a name, without the query. Set `name` if two are the same.
+
+The result then says how each kind of request did:
+
+```text
+                                    normal   shock  at end
+  GET /about                          100%    100%    100%
+  POST /buy                           100%      0%      0%
+```
+
+Each kind is also judged by itself. If one page in 25 stays down, 96% of requests still work, but the app has not recovered.
+
+Requests that write are really sent, hundreds of times. That is one more reason to use a test copy.
+
 ## Two kinds of shock
 
 | Flag | What the app sees | Like |
@@ -81,7 +123,7 @@ Test both, because they can give opposite answers. At 60 requests a second, the 
 
 1. Send steady traffic that keeps arriving even when the app slows down, as real users do. It never pauses, because a pause of under a second can be enough to free a stuck app.
 2. Disturb the dependency for a few seconds, then stop.
-3. Wait for at least 95% of requests to work again.
+3. Wait for at least 95% of requests to work again, and at least half of each kind.
 4. If they do not, cut the traffic. An app that comes back now was held down by its own load. One that does not has probably crashed.
 
 | Verdict | Meaning | Exit code |
@@ -117,7 +159,7 @@ For other tools, `--json` prints the full result and `--metrics file.prom` write
 
 - It shocks one dependency, in two ways. An app that recovers from both can still get stuck after another kind of fault.
 - With `--fault down` only the connections go away. The dependency itself keeps running, so a real restart can be harder on an app, for example because the database's cache starts empty.
-- All traffic goes to one URL with GET.
+- Every request is sent as written. Afterspark cannot use the reply to one in the next, so it cannot follow a login that hands out a new token each time.
 - "Stuck" means still down after `--wait` (30 seconds unless you change it). A very slow recovery can look the same; Afterspark says so if the app was still improving.
 - Near the tipping point the same load can go either way. `find` repeats each side 3 times, which still leaves room for chance; raise `--repeat` for a firmer answer.
 - Closing many connections can use up a computer's network ports, mostly on Windows. Afterspark notices when its own connections fail this way and gives no verdict. Run several tests one after another, or on Linux.

@@ -7,6 +7,9 @@ inputs:
   dependency:
     description: host:port of the thing to disturb, such as the app's database
     required: true
+  requests:
+    description: JSON file listing the requests to send, instead of a GET to url
+    default: ""
   listen:
     description: host:port the app is set up to use to reach that dependency
     default: localhost:7001
@@ -37,6 +40,7 @@ runs:
         LOAD: ${{ inputs.load }}
         FAULT: ${{ inputs.fault }}
         SHOCK: ${{ inputs.shock }}
+        REQUESTS: ${{ inputs.requests }}
         ARGS: ${{ inputs.args }}
         ACTION_PATH: ${{ github.action_path }}
       run: |
@@ -45,7 +49,7 @@ runs:
         # ARGS is left unquoted on purpose, so it can hold several flags.
         # shellcheck disable=SC2086
         "$RUNNER_TEMP/afterspark" test --url "$URL" --dependency "$DEPENDENCY" --listen "$LISTEN" \
-          --load "$LOAD" --fault "$FAULT" --shock "$SHOCK" $ARGS > "$RUNNER_TEMP/afterspark.txt" || code=$?
+          --load "$LOAD" --fault "$FAULT" --shock "$SHOCK" --requests "$REQUESTS" $ARGS > "$RUNNER_TEMP/afterspark.txt" || code=$?
         cat "$RUNNER_TEMP/afterspark.txt"
         {
           echo '### Afterspark'

@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/N9601/afterspark/internal/load"
 	"github.com/N9601/afterspark/internal/ports"
 	"github.com/N9601/afterspark/internal/proxy"
 	"github.com/N9601/afterspark/internal/report"
@@ -21,10 +22,12 @@ type target struct {
 	listen     string
 	delay      time.Duration
 	fault      string
+	requests   string
 }
 
 func (t *target) flags(fs *flag.FlagSet) {
 	fs.StringVar(&t.trial.URL, "url", "", "address of the app to send traffic to")
+	fs.StringVar(&t.requests, "requests", "", "JSON file listing the requests to send, instead of a GET to --url")
 	fs.StringVar(&t.dependency, "dependency", "", "host:port of the thing to disturb, such as the app's database")
 	fs.StringVar(&t.listen, "listen", "localhost:7001", "host:port the app must use to reach that dependency during the test")
 	fs.StringVar(&t.fault, "fault", report.Slow, faultHelp)
@@ -48,12 +51,30 @@ func (t *target) start() (*proxy.Proxy, error) {
 	if err := checkFault(t.fault, t.delay); err != nil {
 		return nil, err
 	}
+	if err := t.readRequests(); err != nil {
+		return nil, err
+	}
 	p, err := t.listenQuietly()
 	if err != nil {
 		return nil, err
 	}
 	fmt.Fprintf(os.Stderr, "the app must reach %s through %s\n", t.dependency, p.Addr())
 	return p, nil
+}
+
+func (t *target) readRequests() error {
+	if t.requests == "" {
+		return nil
+	}
+	f, err := os.Open(t.requests)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if t.trial.Mix, err = load.ReadMix(f, t.trial.URL, os.LookupEnv); err != nil {
+		return fmt.Errorf("%s: %w", t.requests, err)
+	}
+	return nil
 }
 
 func (t *target) listenQuietly() (*proxy.Proxy, error) { return proxy.Start(t.listen, t.dependency) }
@@ -81,7 +102,7 @@ func (t *target) try(ctx context.Context, p *proxy.Proxy, load float64, say func
 func say(msg string) { fmt.Fprintf(os.Stderr, "%s  %s\n", time.Now().Format("15:04:05"), msg) }
 
 func (t *target) settings(when time.Time) report.Settings {
-	return report.Settings{URL: t.trial.URL, Dependency: t.dependency, Fault: t.fault, Shock: t.trial.Shock, Delay: t.delay,
+	return report.Settings{URL: t.trial.URL, Mix: t.trial.Mix, Dependency: t.dependency, Fault: t.fault, Shock: t.trial.Shock, Delay: t.delay,
 		Timeout: t.trial.Timeout, Wait: t.trial.Wait, When: when}
 }
 

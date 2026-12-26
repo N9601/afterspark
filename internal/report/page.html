@@ -76,12 +76,15 @@ footer{color:var(--soft);font-size:14px;padding-bottom:32px}
 {{- if .Next}}
 <section><h2>What to do next</h2><p class="next">{{.Next}}</p></section>
 {{- end}}
+{{- if .Kinds}}
+<section class="set"><h2>Each kind of request</h2><table><thead><tr><th>Worked</th><th>Normal</th><th>Shock</th><th>At the end</th></tr></thead><tbody>{{range .Kinds}}<tr><td>{{.Name}}</td><td>{{.Before}}</td><td>{{.Shock}}</td><td>{{.After}}</td></tr>{{end}}</tbody></table></section>
+{{- end}}
 {{- if .Table}}
 <section><h2>Each stage</h2><table><thead><tr><th>Stage</th><th>Traffic</th><th>Length</th><th>Worked</th></tr></thead><tbody>{{range .Table}}<tr><td>{{.Name}}</td><td>{{.Traffic}}</td><td>{{.Length}}</td><td>{{.Worked}}</td></tr>{{end}}</tbody></table></section>
 {{- end}}
 <section class="set"><h2>How it was tested</h2><table><tbody>{{range .Settings}}<tr><th>{{.Name}}</th><td>{{.Value}}</td></tr>{{end}}</tbody></table></section>
 </div>
 </main>
-<footer><p>The app counts as healthy when at least 95% of requests work.</p></footer>
+<footer><p>The app counts as healthy when at least 95% of requests work{{if .Kinds}}, and at least half of each kind{{end}}.</p></footer>
 </body>
 </html>

@@ -59,8 +59,13 @@ func (s *Shop) Buy() error {
 	}
 }
 
-// ServeHTTP answers every path with 200 if the query worked and 503 if not.
-func (s *Shop) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+// ServeHTTP answers with 200 if the query worked and 503 if not. /about needs no
+// query, so it always works.
+func (s *Shop) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/about" {
+		fmt.Fprintln(w, "a small shop")
+		return
+	}
 	if err := s.Buy(); err != nil {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return

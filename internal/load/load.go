@@ -13,13 +13,14 @@ import (
 
 // Config describes the traffic.
 type Config struct {
-	URL     string
+	Mix     []Request     // the kinds of request to send
 	Rate    float64       // requests a second
 	Timeout time.Duration // how long to wait for each reply
 }
 
 // Result is how one request went.
 type Result struct {
+	Kind int           // which of Config.Mix it was
 	Due  time.Time     // when it was meant to be sent
 	Late time.Duration // how long after Due it was really sent
 	Took time.Duration // from Due until the reply, or until it failed
@@ -35,6 +36,7 @@ type Result struct {
 type Traffic struct {
 	cfg    Config
 	client *http.Client
+	order  []int // indexes into cfg.Mix
 
 	mu      sync.Mutex
 	rate    float64
@@ -48,6 +50,7 @@ func New(cfg Config) *Traffic {
 	transport.MaxIdleConnsPerHost = 1000
 	return &Traffic{
 		cfg:     cfg,
+		order:   order(cfg.Mix),
 		client:  &http.Client{Transport: transport, Timeout: cfg.Timeout},
 		rate:    cfg.Rate,
 		changed: make(chan struct{}),
@@ -77,9 +80,12 @@ func (t *Traffic) Run(ctx context.Context, report func(Result)) {
 	defer wg.Wait()
 	var reporting sync.Mutex
 
+	n := 0
 	for due := time.Now(); ctx.Err() == nil; due = t.waitForNext(ctx, due) {
+		kind := t.order[n%len(t.order)]
+		n++
 		wg.Go(func() {
-			r := t.send(due)
+			r := t.send(kind, due)
 			reporting.Lock()
 			defer reporting.Unlock()
 			report(r)
@@ -110,9 +116,13 @@ func (t *Traffic) waitForNext(ctx context.Context, last time.Time) time.Time {
 	}
 }
 
-func (t *Traffic) send(due time.Time) Result {
-	r := Result{Due: due, Late: time.Since(due)}
-	resp, err := t.client.Get(t.cfg.URL)
+func (t *Traffic) send(kind int, due time.Time) Result {
+	r := Result{Kind: kind, Due: due, Late: time.Since(due)}
+	req, err := t.cfg.Mix[kind].new()
+	var resp *http.Response
+	if err == nil {
+		resp, err = t.client.Do(req)
+	}
 	if err == nil {
 		_, err = io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()

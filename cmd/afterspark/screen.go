@@ -82,6 +82,13 @@ func (s screen) trial(r trial.Report) {
 	for _, p := range r.Phases {
 		fmt.Fprintf(s.out, "  %-12s %5.3g/s  %s\n", report.PhaseName(p.Name), p.Rate, s.bars(squeeze(p.Worked, per)))
 	}
+	if len(r.Kinds) > 0 {
+		fmt.Fprintf(s.out, "\n  %s\n\n", s.paint(dim, "Each kind of request"))
+		fmt.Fprintf(s.out, "  %-32s %7s %7s %7s\n", "", "normal", "shock", "at end")
+		for _, k := range r.Kinds {
+			fmt.Fprintf(s.out, "  %-32s %7s %7s %7s\n", k.Name, report.Percent(k.Before), report.Percent(k.Shock), report.Percent(k.After))
+		}
+	}
 	s.words(report.ForTrial(r))
 }
 

@@ -1,0 +1,10 @@
+[
+  {"path": "/about", "weight": 1},
+  {
+    "method": "POST",
+    "path": "/buy",
+    "headers": {"Authorization": "Bearer ${SHOP_TOKEN}"},
+    "body": {"item": "lamp", "count": 1},
+    "weight": 1
+  }
+]

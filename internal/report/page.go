@@ -24,6 +24,7 @@ type view struct {
 	Facts    []fact
 	Strip    *strip // one trial
 	Table    []phaseRow
+	Kinds    []kindRow // one trial, if it sent more than one kind of request
 	Loads    []loadRow // a search
 	Settings []fact
 	When     string
@@ -32,6 +33,8 @@ type view struct {
 type fact struct{ Name, Value string }
 
 type phaseRow struct{ Name, Traffic, Length, Worked string }
+
+type kindRow struct{ Name, Before, Shock, After string }
 
 type loadRow struct {
 	Load   int
@@ -85,6 +88,9 @@ func Trial(w io.Writer, s Settings, r trial.Report) error {
 			worked = fmt.Sprintf("%d%%", int(100*sum/float64(n)))
 		}
 		v.Table = append(v.Table, phaseRow{PhaseName(p.Name), fmt.Sprintf("%.3g a second", p.Rate), fmt.Sprintf("%d s", len(p.Worked)), worked})
+	}
+	for _, k := range r.Kinds {
+		v.Kinds = append(v.Kinds, kindRow{k.Name, Percent(k.Before), Percent(k.Shock), Percent(k.After)})
 	}
 	return page.Execute(w, v)
 }
@@ -172,13 +178,21 @@ func draw(r trial.Report) strip {
 }
 
 func (s Settings) facts() []fact {
-	return []fact{
+	facts := []fact{
 		{"App", cleanURL(s.URL)},
 		{"Dependency", s.Dependency},
 		{"Shock", Shock(s.Fault, s.Delay, s.Shock)},
 		{"Counts as failed", "no good reply within " + length(s.Timeout)},
 		{"Time allowed to recover", length(s.Wait)},
 	}
+	total := 0
+	for _, r := range s.Mix {
+		total += r.Weight
+	}
+	for _, r := range s.Mix {
+		facts = append(facts, fact{r.Name, fmt.Sprintf("%.3g%% of requests", 100*float64(r.Weight)/float64(total))})
+	}
+	return facts
 }
 
 // cleanURL leaves out anything that could be secret, because pages get shared.

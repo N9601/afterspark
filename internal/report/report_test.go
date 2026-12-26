@@ -1,10 +1,12 @@
 package report
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/N9601/afterspark/internal/load"
 	"github.com/N9601/afterspark/internal/search"
 	"github.com/N9601/afterspark/internal/trial"
 )
@@ -56,6 +58,10 @@ func TestQuickRecoveryIsNotZeroSeconds(t *testing.T) {
 func TestPagesAreSafeToShare(t *testing.T) {
 	r := trial.Report{Load: 60, Outcome: trial.Stuck, Phases: []trial.Phase{
 		{Name: "before", Rate: 60, Worked: []float64{1, 1}}, {Name: "shock", Rate: 60, Worked: []float64{0, -1}}}}
+	settings := settings
+	settings.Mix = []load.Request{{Name: "POST /buy", URL: "http://app.test/buy?k=s3cret", Body: "hunter2", Weight: 1,
+		Header: http.Header{"Authorization": {"hunter2"}}}, {Name: "GET /", Weight: 3}}
+	r.Kinds = []trial.Kind{{Name: "POST /buy", Before: 1, Shock: 0, After: -1}, {Name: "GET /", Before: 1, Shock: 1, After: 1}}
 	var one, many strings.Builder
 	if err := Trial(&one, settings, r); err != nil {
 		t.Fatal(err)
@@ -73,6 +79,9 @@ func TestPagesAreSafeToShare(t *testing.T) {
 		if !strings.Contains(html, "http://app.test/a") || !strings.Contains(html, "height:100%") {
 			t.Errorf("the %s page is missing the app or its bars", name)
 		}
+	}
+	if !strings.Contains(one.String(), "<td>POST /buy</td><td>100%</td><td>0%</td><td>-</td>") || !strings.Contains(many.String(), "25% of requests") {
+		t.Error("the pages should say how each kind of request did and how often it was sent")
 	}
 	if strings.Count(many.String(), `class="tip"`) != 1 {
 		t.Error("the search page should mark the tipping point once")

@@ -29,7 +29,7 @@ func run(t *testing.T, handler http.HandlerFunc, rate float64, timeout, length t
 	})
 
 	var results []Result
-	New(Config{URL: srv.URL, Rate: rate, Timeout: timeout}).Run(ctx, func(r Result) {
+	New(Config{Mix: []Request{Get(srv.URL)}, Rate: rate, Timeout: timeout}).Run(ctx, func(r Result) {
 		results = append(results, r)
 	})
 	return results, <-atEnd
@@ -109,7 +109,7 @@ func TestRateChangesWithoutAPause(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	traffic := New(Config{URL: srv.URL, Rate: 50, Timeout: time.Second})
+	traffic := New(Config{Mix: []Request{Get(srv.URL)}, Rate: 50, Timeout: time.Second})
 	start := time.Now()
 	time.AfterFunc(time.Second, func() { traffic.SetRate(10) })
 	time.AfterFunc(2*time.Second, func() { traffic.SetRate(100) })

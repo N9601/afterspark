@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/N9601/afterspark/internal/load"
@@ -33,35 +34,58 @@ const (
 // Healthy is the share of requests that must work for the app to count as up.
 const Healthy = 0.95
 
+// kindHealthy is the share that must work of each kind of request. Without it, a
+// page that is one request in fifty could stay down and nobody would be told. It
+// is lower than Healthy because a rare kind has only a few requests to judge by.
+const kindHealthy = 0.5
+
 // ErrNotReady means the app did not work even with light traffic and no shock.
 var ErrNotReady = errors.New("the app is not answering, even with light traffic and no shock")
 
 // Config describes one trial.
 type Config struct {
 	URL     string
-	Load    float64       // requests a second
-	Timeout time.Duration // a reply slower than this counts as failed
-	Before  time.Duration // steady traffic before the shock
-	Shock   time.Duration // how long the shock lasts
-	Window  time.Duration // how long the app must be healthy to count as up
-	Wait    time.Duration // how long it gets to come back
-	Drain   time.Duration // how long it gets once the traffic is cut
+	Mix     []load.Request // what to send, instead of a GET to URL, if not empty
+	Load    float64        // requests a second
+	Timeout time.Duration  // a reply slower than this counts as failed
+	Before  time.Duration  // steady traffic before the shock
+	Shock   time.Duration  // how long the shock lasts
+	Window  time.Duration  // how long the app must be healthy to count as up
+	Wait    time.Duration  // how long it gets to come back
+	Drain   time.Duration  // how long it gets once the traffic is cut
 }
 
 // Validate reports settings that cannot give a sound answer.
 func (c Config) Validate() error {
 	switch {
-	case c.URL == "":
-		return errors.New("the app's URL is needed")
 	case c.Load <= 0:
 		return errors.New("the load must be more than 0")
 	case c.Timeout <= 0 || c.Before <= 0 || c.Shock <= 0 || c.Window <= 0 || c.Wait <= 0 || c.Drain <= 0:
 		return errors.New("every length of time must be more than 0")
+	case c.URL == "" && len(c.Mix) == 0:
+		return errors.New("the app's URL is needed")
 	case c.Load*c.Window.Seconds() < 20:
 		return fmt.Errorf("at %g requests a second, a window of %v is too short to judge the app: use %v or more",
 			c.Load, c.Window, time.Duration(20/c.Load*float64(time.Second)).Round(100*time.Millisecond))
 	}
+	total := 0
+	for _, r := range c.Mix {
+		total += r.Weight
+	}
+	for _, r := range c.Mix {
+		if each := c.Load * float64(r.Weight) / float64(total); each*c.Window.Seconds() < 5 {
+			return fmt.Errorf("%s would be sent only %.2g times a second, too rarely to judge: raise its weight, the load or the window (to %v or more)",
+				r.Name, each, time.Duration(math.Ceil(5/each))*time.Second)
+		}
+	}
 	return nil
+}
+
+func (c Config) mix() []load.Request {
+	if len(c.Mix) == 0 {
+		return []load.Request{load.Get(c.URL)}
+	}
+	return c.Mix
 }
 
 // light is the traffic used to see whether the app comes back once the load is
@@ -78,6 +102,16 @@ type Phase struct {
 	Worked []float64 `json:"worked"`
 }
 
+// Kind is how one kind of request did: the share that worked in normal traffic,
+// during the shock, and in the last stretch of the time to recover. A share is -1
+// if the trial did not get that far.
+type Kind struct {
+	Name   string  `json:"name"`
+	Before float64 `json:"before"`
+	Shock  float64 `json:"shock"`
+	After  float64 `json:"after"`
+}
+
 // Report is the result of one trial.
 type Report struct {
 	Load    float64       `json:"load"`
@@ -89,6 +123,8 @@ type Report struct {
 	// better when Config.Wait ran out, so it may only be slow.
 	Improving bool    `json:"improving"`
 	Phases    []Phase `json:"phases"`
+	// Kinds is empty if all the requests were the same.
+	Kinds []Kind `json:"requests,omitempty"`
 }
 
 // Run does one trial. shock must cause the fault, block for its whole length and
@@ -104,7 +140,7 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 		say = func(string) {}
 	}
 	light := cfg.light()
-	traffic := load.New(load.Config{URL: cfg.URL, Rate: light, Timeout: cfg.Timeout})
+	traffic := load.New(load.Config{Mix: cfg.mix(), Rate: light, Timeout: cfg.Timeout})
 	seen := &record{}
 	ctx, stop := context.WithCancel(ctx)
 	finished := make(chan struct{})
@@ -130,7 +166,7 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 		if seen.ranOutOfPorts(t.phases[0].start) {
 			o, reason = Inconclusive, ports.Advice
 		}
-		return Report{Load: cfg.Load, Outcome: o, Reason: reason, Phases: t.finished()}, nil
+		return Report{Load: cfg.Load, Outcome: o, Reason: reason, Phases: t.finished(), Kinds: t.kinds()}, nil
 	}
 
 	say(fmt.Sprintf("checking the app with light traffic (%.3g a second)", light))
@@ -139,6 +175,9 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 		if err := ctx.Err(); err != nil {
 			return Report{}, err
 		}
+		if kind := t.worst(t.phases[0].start, time.Now().Add(-t.settle())); kind != "" {
+			return Report{}, fmt.Errorf("%w (this one fails: %s)", ErrNotReady, kind)
+		}
 		return Report{}, ErrNotReady
 	}
 
@@ -146,8 +185,8 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 	t.phase("before", cfg.Load)
 	start := time.Now()
 	t.sleep(cfg.Before + t.settle())
-	if worked, _ := seen.share(start, start.Add(cfg.Before)); worked < Healthy {
-		return report(Overloaded, fmt.Sprintf("only %.0f%% of requests worked before any shock", worked*100))
+	if !t.healthy(start, start.Add(cfg.Before)) {
+		return report(Overloaded, fmt.Sprintf("only %s worked before any shock", t.worked(start, start.Add(cfg.Before))))
 	}
 
 	say(fmt.Sprintf("shock for %v", cfg.Shock))
@@ -161,10 +200,9 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 	say(fmt.Sprintf("shock over, waiting up to %v for a recovery", cfg.Wait))
 	t.phase("after", cfg.Load)
 	back, ok := t.waitHealthy(cfg.Wait)
-	during, _ := seen.share(start, over)
 	switch {
-	case ok && during >= Healthy:
-		return report(Unaffected, fmt.Sprintf("%.0f%% of requests still worked during the shock", during*100))
+	case ok && t.healthy(start, over):
+		return report(Unaffected, fmt.Sprintf("%s still worked during the shock", t.worked(start, over)))
 	case ok:
 		took := back.Sub(over)
 		r, err := report(Recovered, fmt.Sprintf("healthy again %.1fs after the shock ended", took.Seconds()))
@@ -191,8 +229,8 @@ func Run(ctx context.Context, cfg Config, shock func(context.Context) error, say
 	t.phase("restored", cfg.Load)
 	start = time.Now()
 	t.sleep(cfg.Before + t.settle())
-	if worked, _ := seen.share(start, start.Add(cfg.Before)); worked < Healthy {
-		return report(Overloaded, fmt.Sprintf("only %.0f%% of requests worked at full traffic, even after a rest and with no shock", worked*100))
+	if !t.healthy(start, start.Add(cfg.Before)) {
+		return report(Overloaded, fmt.Sprintf("only %s worked at full traffic, even after a rest and with no shock", t.worked(start, start.Add(cfg.Before))))
 	}
 	r, err := report(Stuck, fmt.Sprintf("still down %v after the shock ended, and only came back when the traffic was cut%s", cfg.Wait, hint))
 	r.Improving = improving && r.Outcome == Stuck
@@ -228,20 +266,106 @@ func (t *trial) sleep(d time.Duration) {
 	}
 }
 
+// healthy reports whether the app was up between two times: enough requests
+// worked, and no kind of request was down by itself.
+func (t *trial) healthy(from, to time.Time) bool {
+	worked, _ := t.seen.share(from, to)
+	return worked >= Healthy && t.worst(from, to) == ""
+}
+
+// worst names the kind of request that is down by itself, or "" if none is. A
+// kind that was not sent in that time is not counted against the app.
+func (t *trial) worst(from, to time.Time) string {
+	name, lowest := "", kindHealthy
+	for i, r := range t.cfg.Mix {
+		if worked, n := t.seen.kind(i, from, to); n > 0 && worked < lowest {
+			name, lowest = r.Name, worked
+		}
+	}
+	return name
+}
+
+// worked says how many requests worked, and names the kind that is down.
+func (t *trial) worked(from, to time.Time) string {
+	worked, _ := t.seen.share(from, to)
+	text := fmt.Sprintf("%.0f%% of requests", worked*100)
+	for i, r := range t.cfg.Mix {
+		if r.Name == t.worst(from, to) {
+			worked, _ := t.seen.kind(i, from, to)
+			text += fmt.Sprintf(" (%.0f%% of %s)", worked*100, r.Name)
+		}
+	}
+	return text
+}
+
+// kinds sums up each kind of request, if there is more than one.
+func (t *trial) kinds() []Kind {
+	if len(t.cfg.Mix) < 2 {
+		return nil
+	}
+	settled := time.Now().Add(-t.settle())
+	var out []Kind
+	for i, r := range t.cfg.Mix {
+		k := Kind{r.Name, -1, -1, -1}
+		for j, s := range t.phases {
+			from, to := s.start, settled
+			if j+1 < len(t.phases) {
+				to = t.phases[j+1].start
+			}
+			var into *float64
+			switch s.name {
+			case "before":
+				into = &k.Before
+			case "shock":
+				into = &k.Shock
+			case "after":
+				into = &k.After
+				if last := to.Add(-t.cfg.Window); last.After(from) {
+					from = last
+				}
+			default:
+				continue
+			}
+			if worked, n := t.seen.kind(i, from, to); n > 0 {
+				*into = worked
+			}
+		}
+		out = append(out, k)
+	}
+	return out
+}
+
+// window is how long the app must be healthy at a rate. In light traffic a rare
+// kind of request may not come up in cfg.Window, and one that was never sent
+// says nothing about whether it works. So each kind must fit in three times.
+func (c Config) window(rate float64) time.Duration {
+	total, rarest := 0, math.MaxInt
+	for _, r := range c.Mix {
+		total += r.Weight
+		rarest = min(rarest, r.Weight)
+	}
+	if total == 0 {
+		return c.Window
+	}
+	each := rate * float64(rarest) / float64(total)
+	return max(c.Window, time.Duration(3/each*float64(time.Second)))
+}
+
 // waitHealthy waits for the app to be healthy for a whole window, starting
 // within limit from now. It returns when that window began.
 func (t *trial) waitHealthy(limit time.Duration) (time.Time, bool) {
 	start := time.Now()
+	window := t.cfg.window(t.phases[len(t.phases)-1].rate)
 	for t.ctx.Err() == nil {
 		// Only judge requests old enough to have a result. Otherwise the slow
 		// ones would be missing and the app would look better than it is.
 		to := time.Now().Add(-t.settle())
-		from := to.Add(-t.cfg.Window)
+		from := to.Add(-window)
 		if from.After(start.Add(limit)) {
 			return time.Time{}, false
 		}
 		if !from.Before(start) {
-			if worked, n := t.seen.share(from, to); n >= 5 && worked >= Healthy {
+			if _, n := t.seen.share(from, to); n >= 5 && t.healthy(from, to) {
 				return from, true
 			}
 		}

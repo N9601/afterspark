@@ -29,6 +29,26 @@ func (r *record) share(from, to time.Time) (float64, int) {
 	return r.count(from, to, func(res load.Result) bool { return res.OK })
 }
 
+// kind returns the same for one kind of request.
+func (r *record) kind(kind int, from, to time.Time) (float64, int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n, ok := 0, 0
+	for _, res := range r.results {
+		if res.Kind != kind || res.Due.Before(from) || !res.Due.Before(to) {
+			continue
+		}
+		n++
+		if res.OK {
+			ok++
+		}
+	}
+	if n == 0 {
+		return 0, 0
+	}
+	return float64(ok) / float64(n), n
+}
+
 // lateShare returns what part of the requests since from went out late.
 func (r *record) lateShare(from time.Time) float64 {
 	share, _ := r.count(from, time.Now(), func(res load.Result) bool { return res.Late > tooLate })

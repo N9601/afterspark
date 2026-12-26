@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/N9601/afterspark/internal/load"
 	"github.com/N9601/afterspark/internal/search"
 	"github.com/N9601/afterspark/internal/trial"
 )
@@ -136,6 +137,14 @@ func PhaseName(name string) string {
 	return name
 }
 
+// Percent writes a share, or a dash if there is none.
+func Percent(share float64) string {
+	if share < 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%d%%", int(100*share))
+}
+
 func seconds(s float64) string {
 	if s < 0.5 {
 		return "under half a second"
@@ -174,7 +183,8 @@ func Shock(fault string, delay, shock time.Duration) string {
 // Settings is what a test was run with.
 type Settings struct {
 	URL, Dependency string
-	Fault           string // Slow or Down
+	Mix             []load.Request // empty for a GET to URL
+	Fault           string         // Slow or Down
 	Shock, Delay    time.Duration
 	Timeout, Wait   time.Duration
 	When            time.Time

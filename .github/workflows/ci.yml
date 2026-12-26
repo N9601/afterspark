@@ -46,6 +46,17 @@ jobs:
           dependency: localhost:7010
           listen: localhost:7011
           load: "60"
+      # Half of these requests need no query, so 60 a second is safe even for
+      # the app that gets stuck above 50.
+      - name: The stuck app must pass with a mix that asks less of its database
+        uses: ./
+        env:
+          SHOP_TOKEN: made-up
+        with:
+          url: http://localhost:8080
+          dependency: localhost:7000
+          requests: examples/requests/shop.json
+          load: "60"
       - name: The stuck app must fail
         id: stuck
         continue-on-error: true
